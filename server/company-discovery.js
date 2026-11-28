@@ -1,0 +1,417 @@
+import { randomUUID } from 'node:crypto';
+import { fetchRobotsAllowed, parsePublicUrl, PublicFetchError } from './company-network.js';
+import { identifyCareerBoard, identifyCareerProvider } from './ats-connectors.js';
+import { validateSourceInput } from './verified-monitor.js';
+import { databaseError, httpError } from './http.js';
+
+const discoveryColumns = 'id,search_name,company_id,status,website,careers_url,detected_provider,message,created_at,updated_at,priority';
+const bulkPriority = 10;
+const COMPANY_COLUMNS = 'id,name,website,country,official_domain,official_verified_at,careers_url';
+const nonEmployerDomains = ['wikipedia.org', 'linkedin.com', 'indeed.com', 'glassdoor.com',
+  'crunchbase.com', 'facebook.com', 'instagram.com', 'youtube.com', 'x.com', 'twitter.com',
+  'ziprecruiter.com', 'naukri.com', 'jobstreet.com', 'wellfound.com', 'monster.com'];
+const careerPath = /(?:^|[/._-])(?:careers?|jobs?|recruitment|talent|employment|work-with-us|join-us)(?:$|[/._-])/i;
+const careerNavigation = /\b(?:careers?|jobs?|open positions?|join (?:us|our team)|work (?:with|for) us)\b/i;
+const familiarSiteAliases = ['', 'www.', 'careers.', 'career.', 'jobs.', 'job.', 'work.', 'recruiting.', 'join.'];
+
+function discoveryError(message, status) {
+  return httpError(status, message);
+}
+
+export function normalizeCompanyName(value) {
+  if (typeof value !== 'string' || value.length > 160) throw discoveryError('Enter a valid company name.', 400);
+  const name = value.normalize('NFKC').replace(/\s+/g, ' ').trim();
+  const key = name.toLowerCase();
+  if (name.length < 2 || name.length > 120 || !/[\p{L}\p{N}]/u.test(name) ||
+      !/^[\p{L}\p{M}\p{N}\s.'’&+(),/_-]+$/u.test(name)) {
+    throw discoveryError('Enter a company name between 2 and 120 characters.', 400);
+  }
+  return { name, key };
+}
+
+export function exactILike(value) {
+  return value.replace(/[\\%_]/g, '\\$&');
+}
+
+export function companyId(value) {
+  const id = typeof value === 'string' || Number.isSafeInteger(value) ? String(value) : '';
+  if (!/^[1-9]\d{0,18}$/.test(id) || BigInt(id) > 9223372036854775807n) {
+    throw discoveryError('Invalid company identifier.', 400);
+  }
+  return id;
+}
+
+export function storedCompanyWebsite(value) {
+  if (typeof value !== 'string' || !value.trim()) return null;
+  try { return parsePublicUrl(value.trim()).href; }
+  catch { return null; }
+}
+
+export async function loadDirectoryCompany(client, id) {
+  const { data, error } = await client.from('companies').select(COMPANY_COLUMNS).eq('id', id).maybeSingle();
+  if (error) throw databaseError(error, 'Could not load the company directory.');
+  return data;
+}
+
+export async function exactCompanyMatch(client, name) {
+  const { data, error } = await client.from('companies').select(COMPANY_COLUMNS)
+    .ilike('name', exactILike(name)).order('id').limit(2);
+  if (error) throw databaseError(error, 'Could not search the company directory.');
+  return data?.length === 1 ? data[0] : null;
+}
+
+function companyRoot(hostname) {
+  return hostname.replace(/^(?:www|careers?|jobs?|work|recruiting|join)\./, '');
+}
+
+function directoryHttps(value) {
+  if (typeof value !== 'string') return null;
+  const url = value.trim();
+  if (/^http:\/\//i.test(url)) return `https://${url.slice(7)}`;
+  if (/^(?:[a-z\d-]+\.)+[a-z\d-]+(?:\/[^\s]*)?$/i.test(url)) return `https://${url}`;
+  return url;
+}
+
+function companySite(value, blockedDomains = []) {
+  const safe = storedCompanyWebsite(value);
+  if (!safe) return null;
+  const url = new URL(safe);
+  if (identifyCareerProvider(url.href)) return null;
+  const blocked = [...nonEmployerDomains, ...blockedDomains].some((domain) =>
+    url.hostname === domain || url.hostname.endsWith(`.${domain}`));
+  return blocked ? null : url;
+}
+
+const htmlEntities = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ' };
+const decodeHtml = (text) => text.replace(/&(#x[\da-f]+|#\d+|\w+);/gi, (full, entity) => {
+  if (entity.startsWith('#')) {
+    const value = entity[1].toLowerCase() === 'x' ? Number.parseInt(entity.slice(2), 16) : Number(entity.slice(1));
+    return value > 0 && value <= 0x10ffff && !(value >= 0xd800 && value <= 0xdfff)
+      ? String.fromCodePoint(value) : full;
+  }
+  return htmlEntities[entity.toLowerCase()] || full;
+});
+const textContent = (text) => decodeHtml(text.replace(/<[^>]*>/g, ' ')).trim();
+
+function normalizedBrand(value) {
+  return String(value).normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase()
+    .replace(/[^\p{L}\p{N}]+/gu, ' ').trim()
+    .replace(/\s+(?:(?:inc|llc|ltd|limited|corp|corporation|plc|gmbh|pvt|co|ag)\s*)+$/i, '');
+}
+
+function organizationNames(html) {
+  const names = new Set();
+  const visit = (value, depth = 0) => {
+    if (!value || typeof value !== 'object' || depth > 8) return;
+    if (Array.isArray(value)) {
+      for (const item of value.slice(0, 100)) visit(item, depth + 1);
+      return;
+    }
+    const types = Array.isArray(value['@type']) ? value['@type'] : [value['@type']];
+    if (types.some((type) => /(?:^|\/)(?:Organization|Corporation|LocalBusiness)$/i.test(type))) {
+      if (typeof value.name === 'string') names.add(value.name);
+      if (typeof value.legalName === 'string') names.add(value.legalName);
+      if (typeof value.alternateName === 'string') names.add(value.alternateName);
+    }
+    visit(value['@graph'], depth + 1);
+    visit(value.publisher, depth + 1);
+  };
+  for (const match of html.matchAll(/<script\b([^>]{0,1500})>([\s\S]*?)<\/script\s*>/gi)) {
+    if (!/\bapplication\/ld\+json\b/i.test(match[1]) || match[2].length > 180_000) continue;
+    try { visit(JSON.parse(match[2])); } catch { /* Skip malformed metadata. */ }
+  }
+  return names;
+}
+
+export function provesCompanyIdentity(name, website, html, fromDirectory = false) {
+  const brand = normalizedBrand(name);
+  if (!brand) return false;
+  const compactBrand = brand.replace(/\s+/g, '');
+  const domainLabel = companyRoot(website.hostname).split('.')[0].replace(/-/g, '');
+  if (!fromDirectory && domainLabel !== compactBrand) return false;
+  if ([...organizationNames(html)].some((candidate) => normalizedBrand(candidate) === brand)) return true;
+  const title = normalizedBrand(textContent(html.match(/<title\b[^>]*>([\s\S]*?)<\/title\s*>/i)?.[1] || ''));
+  return ` ${title} `.includes(` ${brand} `);
+}
+
+function addUrl(links, page, value, label) {
+  if (typeof value !== 'string') return;
+  try {
+    const url = parsePublicUrl(new URL(decodeHtml(value.trim()), page));
+    links.set(url.href, { url, label });
+  } catch { /* Unsupported links are not fetched. */ }
+}
+
+function discoveryLinks(html, page) {
+  const links = new Map();
+  const content = html.replace(/<!--[\s\S]*?-->/g, '');
+  for (const anchor of content.matchAll(/<a\b([^>]{0,2400})>([\s\S]{0,2000}?)<\/a\s*>/gi)) {
+    const href = anchor[1].match(/(?:^|\s)href\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+))/i);
+    if (href) addUrl(links, page, href[1] ?? href[2] ?? href[3], textContent(anchor[2]));
+    if (links.size >= 600) break;
+  }
+  for (const embed of content.matchAll(/<(?:iframe|script)\b[^>]{0,1800}\ssrc\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+))/gi)) {
+    const source = embed[1] ?? embed[2] ?? embed[3];
+    if (identifyCareerProvider(source)) addUrl(links, page, source, 'Careers');
+    if (links.size >= 650) break;
+  }
+  return [...links.values()];
+}
+
+function careerRelated(url, label = '') {
+  return careerNavigation.test(label) || careerPath.test(url.pathname) || /^(?:careers?|jobs?|recruiting)\./i.test(url.hostname) || url.hostname.endsWith('.jobs');
+}
+
+function noDiscovery(response, html) {
+  const blocked = (directive) => /(?:^|[\s,:;])(?:noindex|none)(?=$|[\s,;])/i.test(directive);
+  if (blocked(response.headers.get('x-robots-tag') || '')) return true;
+  for (const meta of html.matchAll(/<meta\b[^>]{0,1000}>/gi)) {
+    if (!/\bname\s*=\s*["']?(?:robots|internradarbot)(?:["'\s/>])/i.test(meta[0])) continue;
+    const content = meta[0].match(/\bcontent\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/i);
+    if (content && blocked(content[1] ?? content[2] ?? content[3])) return true;
+  }
+  return false;
+}
+
+async function htmlPage(url, options) {
+  const response = await (options.fetchPage || fetchRobotsAllowed)(url.href, {
+    signal: options.signal, allowedHosts: options.allowedHosts, headers: { accept: 'text/html' }
+  });
+  if (response.status === 429 || response.status >= 500) throw new PublicFetchError('The company website is temporarily unavailable.', 'RATE_LIMITED');
+  if (!response.ok || !/(?:text\/html|application\/xhtml\+xml)/i.test(response.headers.get('content-type') || '')) return null;
+  const html = await response.text();
+  if (noDiscovery(response, html)) return null;
+  return { html, url: new URL(response.url || url) };
+}
+
+export async function searchOfficialSite(name, { apiKey = process.env.BRAVE_SEARCH_API_KEY, signal, fetcher = fetch } = {}) {
+  if (!apiKey) return null;
+  const url = new URL('https://api.search.brave.com/res/v1/web/search');
+  url.search = new URLSearchParams({ q: `"${name.replaceAll('"', '')}" official company careers`, count: '8', safesearch: 'strict' });
+  const response = await fetcher(url, {
+    redirect: 'error',
+    signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(8000)]) : AbortSignal.timeout(8000),
+    headers: { accept: 'application/json', 'x-subscription-token': apiKey }
+  });
+  if (response.status === 401 || response.status === 403) {
+    throw new PublicFetchError('The discovery search provider needs a valid server API key.', 'DISCOVERY_NOT_CONFIGURED');
+  }
+  if (!response.ok) throw new PublicFetchError('The discovery search provider is temporarily unavailable.', 'SEARCH_UNAVAILABLE');
+  const payload = await response.json();
+  return Array.isArray(payload?.web?.results) ? payload.web.results.slice(0, 8).map(({ url: result }) => result) : [];
+}
+
+export async function discoverOfficialSource(name, company, options = {}) {
+  const blocked = options.blockedDomains || (process.env.DISCOVERY_BLOCKED_DOMAINS || '').toLowerCase().split(/[,\s]+/).filter(Boolean);
+  const knownSite = companySite(directoryHttps(company?.website), blocked);
+  const candidates = knownSite ? [knownSite.href] : await (options.search || searchOfficialSite)(name, options);
+  if (!candidates) return { status: 'needs_review', message: 'Set the search provider key to discover companies without a directory website.' };
+  const visited = new Set();
+  let transientError;
+  for (const candidate of candidates) {
+    const input = companySite(candidate, blocked);
+    if (!input || visited.size >= 3) continue;
+    const root = companyRoot(input.hostname);
+    if (visited.has(root)) continue;
+    visited.add(root);
+    const allowedHosts = new Set([input.hostname, ...familiarSiteAliases.map((prefix) => `${prefix}${root}`)]);
+    const home = new URL(input.origin);
+    try {
+      const status = await examineCompanySite(name, home, input, !!knownSite, { ...options, allowedHosts });
+      if (status) return status;
+    } catch (error) {
+      if (!['INVALID_DESTINATION', 'ROBOTS_DISALLOWED', 'UNUSABLE_RESPONSE'].includes(error.code)) transientError = error;
+    }
+  }
+  if (transientError) throw transientError;
+  return { status: 'needs_review', message: 'The company’s official website could not be confirmed. An administrator can review and add an authorized career source.' };
+}
+
+async function examineCompanySite(name, home, searchResult, fromDirectory, options) {
+  const site = await htmlPage(home, options);
+  if (!site || !provesCompanyIdentity(name, site.url, site.html, fromDirectory)) return null;
+  const website = site.url.origin;
+  const links = discoveryLinks(site.html, site.url);
+  const source = links.map(({ url }) => identifyCareerBoard(url.href)).find(Boolean);
+  if (source) return { status: 'verified', website, careers_url: source.careerUrl, detected_provider: source.provider, source };
+
+  const candidates = new Map();
+  if (careerRelated(site.url)) candidates.set(site.url.href, site.url);
+  if (careerRelated(searchResult)) candidates.set(searchResult.href, searchResult);
+  for (const { url, label } of links) {
+    if (options.allowedHosts.has(url.hostname) && careerRelated(url, label)) candidates.set(url.href, url);
+  }
+  let unsupported = links.map(({ url }) => ({ url, provider: identifyCareerProvider(url.href) })).find(({ provider }) => provider);
+  let careersPage;
+  for (const url of [...candidates.values()].slice(0, 2)) {
+    let page;
+    try { page = url.href === site.url.href ? site : await htmlPage(url, options); }
+    catch (error) {
+      if (error.code === 'ROBOTS_DISALLOWED') continue;
+      throw error;
+    }
+    if (!page) continue;
+    careersPage ||= page.url.href;
+    const careerLinks = [{ url: page.url }, ...discoveryLinks(page.html, page.url)];
+    const board = careerLinks.map(({ url: link }) => identifyCareerBoard(link.href)).find(Boolean);
+    if (board) return { status: 'verified', website, careers_url: board.careerUrl, detected_provider: board.provider, source: board };
+    unsupported ||= careerLinks.map(({ url: link }) => ({ url: link, provider: identifyCareerProvider(link.href) })).find(({ provider }) => provider);
+  }
+  if (unsupported || careersPage) return {
+    status: 'unsupported', website, careers_url: careersPage || unsupported.url.href,
+    detected_provider: unsupported?.provider || 'custom',
+    message: 'Official career page found. An authorized public connector could not be verified.'
+  };
+  return { status: 'needs_review', website, message: 'Official website found. Its career source could not be verified automatically.' };
+}
+
+export async function enqueueCompanyDiscovery(client, input = {}) {
+  const { name, key } = normalizeCompanyName(input.name);
+  const company = input.companyId === undefined
+    ? await exactCompanyMatch(client, name)
+    : await loadDirectoryCompany(client, companyId(input.companyId));
+  if (input.companyId !== undefined && !company) throw discoveryError('Company record was not found.', 404);
+  if (company && normalizeCompanyName(company.name).key !== key) {
+    throw discoveryError('The company name does not match the selected record.', 400);
+  }
+  const now = new Date().toISOString();
+  const base = { search_name: company?.name || name, lookup_key: key, company_id: company?.id ?? null };
+  const inserted = await client.from('company_discovery_requests').upsert(base, {
+    onConflict: 'lookup_key', ignoreDuplicates: true
+  }).select(discoveryColumns).maybeSingle();
+  if (inserted.error) throw discoveryError('Could not queue company discovery. Check the database migrations.', 502);
+  if (inserted.data) return inserted.data;
+  const { data: existing, error } = await client.from('company_discovery_requests')
+    .select(discoveryColumns).eq('lookup_key', key).maybeSingle();
+  if (error || !existing) throw discoveryError('Could not read the company discovery request.', 502);
+  const terminal = ['failed', 'needs_review', 'unsupported'].includes(existing.status);
+  const promote = existing.priority <= bulkPriority;
+  if (terminal && (promote || Date.now() - Date.parse(existing.updated_at) >= 86_400_000)) {
+    const { data, error: retryError } = await client.from('company_discovery_requests')
+      .update({ ...base, status: 'queued', priority: 100, attempts: 0, next_attempt_at: now, updated_at: now, message: null })
+      .eq('id', existing.id).eq('updated_at', existing.updated_at).select(discoveryColumns).maybeSingle();
+    if (retryError) throw discoveryError('Could not queue company discovery again.', 502);
+    return data || existing;
+  }
+  if (promote && ['queued', 'running'].includes(existing.status)) {
+    const { data, error: promoteError } = await client.from('company_discovery_requests')
+      .update({ priority: 100, ...(existing.status === 'queued' ? { next_attempt_at: now } : {}), updated_at: now })
+      .eq('id', existing.id).eq('updated_at', existing.updated_at).select(discoveryColumns).maybeSingle();
+    if (promoteError) throw discoveryError('Could not prioritize company discovery.', 502);
+    return data || existing;
+  }
+  return existing;
+}
+
+export async function readDiscovery(client, id) {
+  if (!/^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i.test(id)) throw discoveryError('Invalid discovery request identifier.', 400);
+  const { data, error } = await client.from('company_discovery_requests').select(discoveryColumns).eq('id', id).maybeSingle();
+  if (error) throw discoveryError('Could not load discovery status.', 502);
+  if (!data) throw discoveryError('Discovery request was not found.', 404);
+  return data;
+}
+
+async function saveOfficialCompany(client, task, company, result, now) {
+  if (!result.website) return company;
+  const domain = companyRoot(new URL(result.website).hostname);
+  const patch = {
+    website: result.website, official_domain: domain, official_verified_at: now,
+    ...(result.careers_url ? { careers_url: result.careers_url } : {})
+  };
+  const { data: owner, error: domainError } = await client.from('companies').select(COMPANY_COLUMNS)
+    .eq('official_domain', domain).maybeSingle();
+  if (domainError) throw new Error('Could not check the official company domain.');
+  if (owner) {
+    if ((!company || String(owner.id) !== String(company.id)) &&
+        normalizedBrand(owner.name) !== normalizedBrand(task.search_name)) {
+      throw new PublicFetchError('The official domain is already associated with a different directory company.', 'AMBIGUOUS_COMPANY');
+    }
+    company = owner;
+  }
+  const saved = company
+    ? await client.from('companies').update(patch).eq('id', company.id).select(COMPANY_COLUMNS).single()
+    : await client.from('companies').insert({ ...patch, name: task.search_name }).select(COMPANY_COLUMNS).single();
+  if (saved.error) throw new Error('Could not save the verified company profile.');
+  return saved.data;
+}
+
+export async function registerPendingSource(client, id, input, now = new Date().toISOString()) {
+  const fields = validateSourceInput(input);
+  const result = await client.from('company_sources').upsert({
+    ...fields, company_id: id, is_verified: false, monitoring_enabled: true,
+    connection_status: 'not_tested', next_sync_at: now
+  }, { onConflict: 'provider,board_id', ignoreDuplicates: true }).select('*').maybeSingle();
+  if (result.error) throw discoveryError('Could not register the career source.', 502);
+  if (result.data) return result.data;
+  const existing = await client.from('company_sources').select('*')
+    .eq('provider', fields.provider).eq('board_id', fields.board_id).maybeSingle();
+  if (existing.error || !existing.data) throw discoveryError('Could not confirm the career source.', 502);
+  if (String(existing.data.company_id) !== String(id)) throw discoveryError('This career source belongs to a different company.', 409);
+  return existing.data;
+}
+
+async function finishDiscovery(client, task, updates, now) {
+  const { error } = await client.from('company_discovery_requests').update({
+    ...updates, lease_token: null, lease_until: null, updated_at: now
+  }).eq('id', task.id).eq('lease_token', task.lease_token);
+  if (error) throw new Error('Could not persist discovery status.');
+}
+
+async function processDiscovery(client, task, options) {
+  const now = options.now || new Date().toISOString();
+  try {
+    const company = task.company_id ? await loadDirectoryCompany(client, task.company_id) : await exactCompanyMatch(client, task.search_name);
+    const signal = AbortSignal.timeout(45_000);
+    const bulk = task.priority <= bulkPriority;
+    const result = await discoverOfficialSource(task.search_name, company, {
+      ...options, signal, ...(bulk ? { search: async () => [] } : {})
+    });
+    const official = await saveOfficialCompany(client, task, company, result, now);
+    let message = result.message;
+    if (result.source) {
+      const source = await registerPendingSource(client, official.id, result.source, now);
+      message = source.is_verified ? 'Official career source verified and synchronized.' : 'Official career source found. The first job synchronization is queued.';
+    }
+    await finishDiscovery(client, task, {
+      company_id: official?.id ?? null,
+      status: result.status, website: result.website || null, careers_url: result.careers_url || null,
+      detected_provider: result.detected_provider || null, message: message || null
+    }, now);
+    return result.status;
+  } catch (error) {
+    const review = ['AMBIGUOUS_COMPANY', 'DISCOVERY_NOT_CONFIGURED'].includes(error.code) || error.status === 409;
+    const next = new Date(Date.parse(now) + Math.min(60, 5 * 2 ** Math.max(0, task.attempts - 1)) * 60_000).toISOString();
+    const status = review ? 'needs_review' : task.attempts >= 4 ? 'failed' : 'queued';
+    await finishDiscovery(client, task, {
+      status, next_attempt_at: next,
+      message: review ? error.message : status === 'failed' ? 'Discovery failed after several attempts.' : 'Discovery was temporarily unavailable and will retry.'
+    }, now);
+    return status;
+  }
+}
+
+export async function runCompanyDiscovery(client, options = {}) {
+  if (!client) return [];
+  const now = options.now || new Date().toISOString();
+  const configuredBulkLimit = Number(options.bulkLimit ?? process.env.DISCOVERY_BULK_PER_TICK ?? 2);
+  const bulkLimit = Number.isInteger(configuredBulkLimit) ? Math.max(0, Math.min(configuredBulkLimit, 8)) : 2;
+  const due = () => client.from('company_discovery_requests').select('*')
+    .or(`and(status.eq.queued,next_attempt_at.lte.${now}),and(status.eq.running,lease_until.lte.${now})`)
+    .order('next_attempt_at').order('id');
+  const [interactive, bulk] = await Promise.all([
+    due().gt('priority', bulkPriority).limit(3),
+    bulkLimit ? due().lte('priority', bulkPriority).limit(bulkLimit) : { data: [] }
+  ]);
+  if (interactive.error || bulk.error) throw new Error('Could not load queued company discovery requests.');
+  const candidates = [...(interactive.data || []), ...(bulk.data || [])];
+  return Promise.allSettled(candidates.map(async (candidate) => {
+    const leaseToken = randomUUID();
+    const { data: lease, error: claimError } = await client.from('company_discovery_requests')
+      .update({ status: 'running', attempts: candidate.attempts + 1, lease_token: leaseToken,
+        lease_until: new Date(Date.parse(now) + 90_000).toISOString(), updated_at: now })
+      .eq('id', candidate.id).eq('status', candidate.status).eq('attempts', candidate.attempts)
+      .select('*').maybeSingle();
+    if (claimError) throw new Error('Could not claim a company discovery request.');
+    return lease ? processDiscovery(client, lease, options) : 'already_claimed';
+  }));
+}

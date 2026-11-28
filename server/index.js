@@ -182,7 +182,7 @@ app.post('/api/verified-sources', adminOnly, async (req, res) => {
   if (companyError) return res.status(502).json({error:'Could not verify the selected company.'});
   if (!company) return res.status(404).json({error:'Company record not found in Supabase.'});
   const {data:source,error} = await supabaseAdmin.from('company_sources')
-    .insert({...sourceInput,company_id:company.id,connection_status:'not_tested',is_verified:false,monitoring_enabled:false})
+    .insert({...sourceInput,company_id:company.id,connection_status:'not_tested',is_verified:false,monitoring_enabled:true})
     .select('*').single();
   if (error) {
     const duplicate = error.code === '23505';

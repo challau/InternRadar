@@ -26,8 +26,8 @@ BEGIN
         CHECK (connection_status IN ('not_tested', 'connected', 'failed')),
       is_verified boolean NOT NULL DEFAULT false,
       verified_at timestamptz,
-      monitoring_enabled boolean NOT NULL DEFAULT false,
-      poll_interval_minutes integer NOT NULL DEFAULT 360
+      monitoring_enabled boolean NOT NULL DEFAULT true,
+      poll_interval_minutes integer NOT NULL DEFAULT 180
         CHECK (poll_interval_minutes BETWEEN 15 AND 10080),
       last_checked_at timestamptz,
       next_sync_at timestamptz,

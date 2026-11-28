@@ -1,39 +1,39 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { isOfficialApplicationURL } from '../shared/jobs.js';
-import { syncVerifiedSource, validateSourceInput } from '../server/verified-monitor.js';
+import {isOfficialApplicationURL} from '../shared/jobs.js';
+import {collectPublicListings, identifyCareerBoard, identifyCareerProvider} from '../server/ats-connectors.js';
+import {recordsFromListings, runDueSourceSync, syncVerifiedSource, validateSourceInput} from '../server/verified-monitor.js';
+import {startMonitorWorker} from '../server/monitor-worker.js';
 
-test('career source setup only accepts matching official board URLs', () => {
-  assert.deepEqual(
-    validateSourceInput({
-      provider: 'greenhouse',
-      boardId: 'acme',
-      careerUrl: 'https://boards.greenhouse.io/acme',
-      pollIntervalMinutes: 60
-    }),
-    {
-      provider: 'greenhouse',
-      board_id: 'acme',
-      career_url: 'https://boards.greenhouse.io/acme',
-      poll_interval_minutes: 60
-    }
-  );
+const now = '2026-11-20T12:00:00.000Z';
+const greenhouse = {
+  id:11, company_id:7, provider:'greenhouse', board_id:'acme',
+  career_url:'https://boards.greenhouse.io/acme', poll_interval_minutes:360, monitoring_enabled:false
+};
+const response = (payload) => new Response(JSON.stringify(payload));
+const posting = {
+  id:123, title:'Software Engineering Intern',
+  absolute_url:'https://boards.greenhouse.io/acme/jobs/123',
+  location:{name:'Bengaluru, India'}, content:'<p>12 week internship</p>',
+  updated_at:'2026-11-19T10:00:00Z'
+};
+
+test('official source configuration discovers board IDs, applies connector intervals and keeps explicit settings', () => {
+  const input = {provider:'greenhouse', boardId:'acme', careerUrl:greenhouse.career_url};
+  assert.equal(validateSourceInput(input).poll_interval_minutes, 15);
+  assert.deepEqual(validateSourceInput({...input, pollIntervalMinutes:180}), {
+    provider:'greenhouse', board_id:'acme', career_url:greenhouse.career_url, poll_interval_minutes:180
+  });
+  assert.throws(() => validateSourceInput({...input, boardId:'other'}), /must match/);
+  assert.throws(() => validateSourceInput({...input, careerUrl:'https://example.org/acme'}), /must match/);
+  assert.throws(() => validateSourceInput({...input, pollIntervalMinutes:0}), /between 15 minutes/);
   assert.throws(() => validateSourceInput({
-    provider: 'greenhouse',
-    boardId: 'other',
-    careerUrl: 'https://boards.greenhouse.io/acme'
-  }), /must match/);
-  assert.throws(() => validateSourceInput({
-    provider: 'lever',
-    boardId: 'acme',
-    careerUrl: 'https://example.com/acme'
-  }), /must match/);
-  assert.throws(() => validateSourceInput({
-    provider: 'ashby',
-    boardId: 'acme',
-    careerUrl: 'https://jobs.ashbyhq.com/acme',
-    pollIntervalMinutes: 0
-  }), /between 15 minutes/);
+    provider:'smartrecruiters', careerUrl:'https://careers.smartrecruiters.com/Acme', pollIntervalMinutes:15
+  }), /between 60 minutes/);
+  assert.equal(identifyCareerBoard('https://jobs.eu.lever.co/acme/123/apply').boardId, 'acme');
+  assert.equal(identifyCareerProvider('https://nvidia.wd5.myworkdayjobs.com/NVIDIAExternalCareerSite'), 'workday');
+  assert.equal(identifyCareerBoard('https://nvidia.wd5.myworkdayjobs.com/NVIDIAExternalCareerSite'), null);
+  assert.equal(identifyCareerBoard('https://boards.greenhouse.io/internal'), null);
 });
 
 test('application links must be official and job-specific', () => {
@@ -44,145 +44,186 @@ test('application links must be official and job-specific', () => {
   assert.equal(isOfficialApplicationURL('ashby', 'https://user@jobs.ashbyhq.com/acme/abc'), false);
 });
 
-class Query {
-  constructor(client, table, action = 'select', payload = null) {
-    this.client = client;
-    this.table = table;
-    this.action = action;
-    this.payload = payload;
-    this.filters = {};
-  }
-  select() { return this; }
-  eq(key, value) { this.filters[key] = value; return this; }
-  order() { return this; }
-  range() { return this; }
-  maybeSingle() {
-    return Promise.resolve({ data: this.client.company, error: null });
-  }
-  upsert(rows, options) {
-    this.client.upserted = rows;
-    this.client.upsertOptions = options;
-    return Promise.resolve({ error: null });
-  }
-  update(values) {
-    this.payload = values;
-    return this;
-  }
-  insert(rows) {
-    this.client.logs.push(...rows);
-    return Promise.resolve({ error: null });
-  }
-  then(resolve, reject) {
-    let data = [];
-    if (this.table === 'jobs' && this.action === 'select') data = this.client.previousJobs;
-    if (this.table === 'jobs' && this.action === 'update') {
-      this.client.closedJobs = this.payload;
-    }
-    if (this.table === 'company_sources' && this.action === 'update') {
-      this.client.sourceUpdates.push(this.payload);
-    }
-    return Promise.resolve({ data, error: null }).then(resolve, reject);
-  }
-}
-
-function fakeClient() {
+function fakeClient(sources = [greenhouse]) {
   return {
-    company: { id: 7, name: 'Acme', website: 'https://acme.example', country: 'India' },
-    previousJobs: [],
-    upserted: [],
-    logs: [],
-    sourceUpdates: [],
-    from(table) {
-      return {
-        select: () => new Query(this, table),
-        upsert: (rows, options) => new Query(this, table).upsert(rows, options),
-        update: (values) => {
-          const query = new Query(this, table, 'update', values);
-          query.eq = function (key, value) {
-            this.filters[key] = value;
-            if (this.table === 'jobs') this.client.closedJobs = this.payload;
-            if (this.table === 'company_sources') this.client.sourceUpdates.push(this.payload);
-            return Promise.resolve({ error: null });
-          };
-          return query;
-        },
-        insert: (rows) => new Query(this, table).insert(rows)
-      };
+    requests:[],
+    async rpc(name, args) {
+      this.requests.push({name,args});
+      switch (name) {
+        case 'claim_radar_sources':
+          return {data:sources, error:null};
+        case 'reconcile_radar_source':
+          return {data:{checkedAt:args.p_checked_at, active:args.p_records.length, added:args.p_records.length, updated:0, closed:0}, error:null};
+        default:
+          return {data:true, error:null};
+      }
     }
   };
 }
 
-test('a successful feed sync stores only verified job-specific listings and leaves monitoring unchanged', async () => {
+test('manual source sync uses the source lease and submits globally normalized jobs in one atomic reconciliation', async () => {
   const client = fakeClient();
-  const source = {
-    id: 11,
-    company_id: 7,
-    provider: 'greenhouse',
-    board_id: 'acme',
-    career_url: 'https://boards.greenhouse.io/acme',
-    poll_interval_minutes: 360,
-    failure_count: 0,
-    monitoring_enabled: false,
-    verified_at: null
-  };
-  const result = await syncVerifiedSource(client, source, {
-    now: '2026-11-20T12:00:00.000Z',
-    fetcher: async () => new Response(JSON.stringify({
-      jobs: [{
-        id: 123,
-        title: 'Software Engineering Intern',
-        absolute_url: 'https://boards.greenhouse.io/acme/jobs/123',
-        location: { name: 'Bengaluru, India' },
-        content: '<p>12 week internship</p>',
-        updated_at: '2026-11-19T10:00:00Z'
-      }]
-    }))
+  const result = await syncVerifiedSource(client, greenhouse, {
+    now, fetcher:async () => response({jobs:[posting,{
+      id:456, title:'Senior Forward Deployed Engineer (Full-time)',
+      absolute_url:'https://job-boards.greenhouse.io/acme/jobs/456',
+      location:{name:'Toronto, Canada; Dublin, Ireland'},
+      content:'Requirements: 5+ years of relevant experience.'
+    }]})
   });
-  assert.deepEqual(result, {
-    checkedAt: '2026-11-20T12:00:00.000Z',
-    active: 1,
-    added: 1,
-    updated: 0,
-    closed: 0
-  });
-  assert.equal(client.upserted.length, 1);
-  assert.equal(client.upserted[0].is_verified, true);
-  assert.equal(client.upserted[0].change_status, 'new');
-  assert.equal(client.upserted[0].application_url, 'https://boards.greenhouse.io/acme/jobs/123');
-  assert.equal(client.upserted[0].salary_text, null);
-  assert.equal(client.upsertOptions.onConflict, 'source_id,external_job_id');
-  assert.equal(source.monitoring_enabled, false);
-  assert.equal(client.logs.some((entry) => entry.event_type === 'new'), true);
-  assert.equal(client.sourceUpdates.at(-1).monitoring_enabled, undefined);
-  assert.equal(client.sourceUpdates.at(-1).connection_status, 'connected');
+  assert.deepEqual(result, {checkedAt:now, active:2, added:2, updated:0, closed:0});
+  assert.equal(greenhouse.monitoring_enabled, false);
+  assert.deepEqual(client.requests.map(({name}) => name), ['claim_radar_sources','reconcile_radar_source']);
+  const [claim, reconcile] = client.requests.map(({args}) => args);
+  assert.equal(claim.p_source_id, 11);
+  assert.equal(claim.p_lease_token, reconcile.p_lease_token);
+  const [intern, senior] = reconcile.p_records;
+  assert.equal(intern.title, intern.original_title);
+  assert.equal(intern.job_type, 'internship');
+  assert.equal(intern.experience_level, 'student');
+  assert.equal(intern.country, 'India');
+  assert.equal(intern.salary_text, null);
+  assert.equal(senior.employment_type, 'full_time');
+  assert.equal(senior.experience_level, 'senior');
+  assert.equal(senior.experience_min_years, 5);
+  assert.equal(senior.job_category, 'fde');
+  assert.deepEqual(senior.countries, ['Canada','Ireland']);
 });
 
-test('a qualifying posting with a non-ATS application link fails sync without replacing listings', async () => {
+test('a posting with a non-official application link preserves the existing snapshot and records a failure', async () => {
   const client = fakeClient();
-  await assert.rejects(
-    syncVerifiedSource(client, {
-      id: 11,
-      company_id: 7,
-      provider: 'greenhouse',
-      board_id: 'acme',
-      career_url: 'https://boards.greenhouse.io/acme',
-      poll_interval_minutes: 360,
-      failure_count: 0,
-      monitoring_enabled: true
-    }, {
-      now: '2026-11-20T12:00:00.000Z',
-      fetcher: async () => new Response(JSON.stringify({
-        jobs: [{
-          id: 123,
-          title: 'Software Engineering Intern',
-          absolute_url: 'https://careers.example/apply/123',
-          location: { name: 'Bengaluru, India' }
-        }]
-      }))
-    }),
-    /job-specific official application URL/
-  );
-  assert.equal(client.upserted.length, 0);
-  assert.equal(client.sourceUpdates.at(-1).connection_status, 'failed');
-  assert.equal(client.logs.at(-1).event_type, 'failure');
+  await assert.rejects(syncVerifiedSource(client, greenhouse, {
+    now, fetcher:async () => response({jobs:[{...posting, absolute_url:'https://example.org/apply/123'}]})
+  }), /job-specific official application URL/);
+  assert.deepEqual(client.requests.map(({name}) => name), ['claim_radar_sources','fail_radar_source']);
+  assert.equal(client.requests[1].args.p_source_id, 11);
+});
+
+test('scheduled source claims include pending sources and respect the recorded Retry-After', async () => {
+  const client = fakeClient([{...greenhouse, monitoring_enabled:true, is_verified:false}]);
+  const results = await runDueSourceSync(client, {
+    now, fetcher:async () => new Response(null, {status:429, headers:{'Retry-After':'120'}})
+  });
+  assert.equal(results[0].status, 'rejected');
+  assert.equal(client.requests[0].args.p_source_id, null);
+  assert.equal(client.requests[1].args.p_retry_after_seconds, 120);
+  await assert.rejects(syncVerifiedSource(fakeClient([]), greenhouse, {now}), {status:409});
+});
+
+test('a total mismatch never reaches the snapshots transaction', async () => {
+  const client = fakeClient();
+  await assert.rejects(syncVerifiedSource(client, greenhouse, {
+    now, fetcher:async () => response({jobs:[posting], meta:{total:2}})
+  }), /incomplete or invalid/);
+  assert.equal(client.requests.some(({name}) => name === 'reconcile_radar_source'), false);
+});
+
+function sourceFrom(input) {
+  return validateSourceInput(input);
+}
+
+test('Lever EU and Ashby translate published job records and ignore Ashby unlisted posts', async () => {
+  const lever = sourceFrom({provider:'lever', careerUrl:'https://jobs.eu.lever.co/acme'});
+  const leverRows = await collectPublicListings(lever, {fetcher:async (url) => {
+    assert.match(url, /^https:\/\/api\.eu\.lever\.co\/v0\/postings\/acme/);
+    return response([{id:'A', text:'Part-time Backend Engineer', applyUrl:'https://jobs.eu.lever.co/acme/A/apply',
+      categories:{location:'Remote', commitment:'Part-time'}, country:'GB', workplaceType:'remote'}]);
+  }});
+  assert.equal(recordsFromListings(lever, leverRows, now)[0].country, 'United Kingdom');
+  const ashby = sourceFrom({provider:'ashby', careerUrl:'https://jobs.ashbyhq.com/acme'});
+  const ashbyRows = await collectPublicListings(ashby, {fetcher:async () => response({jobs:[{
+    title:'Frontend Engineer', jobUrl:'https://jobs.ashbyhq.com/acme/ABC', location:'Amsterdam',
+    address:{postalAddress:{addressCountry:'NL'}}, employmentType:'FullTime',
+    workplaceType:'OnSite', applicationDeadline:'2026-11-19T12:00:00Z'
+  },{title:'Unlisted', isListed:false}]})});
+  const [expired] = recordsFromListings(ashby, ashbyRows, now);
+  assert.equal(expired.status, 'expired');
+  assert.equal(expired.work_mode, 'onsite');
+  assert.equal(expired.country, 'Netherlands');
+});
+
+test('SmartRecruiters collects all result pages, then confirms the official details URL', async () => {
+  const source = sourceFrom({provider:'smartrecruiters', careerUrl:'https://careers.smartrecruiters.com/Acme'});
+  const paths = [];
+  const rows = await collectPublicListings(source, {fetcher:async (value) => {
+    const url = new URL(value);
+    paths.push(url.pathname + url.search);
+    if (url.searchParams.has('offset')) {
+      const offset = Number(url.searchParams.get('offset'));
+      return response({offset, totalFound:2, content:[{id:`job${offset}`, name:'Senior DevOps Engineer'}]});
+    }
+    const id = url.pathname.split('/').at(-1);
+    return response({
+      id, location:{city:'Berlin',country:'DE',hybrid:true},
+      applyUrl:`https://jobs.smartrecruiters.com/acme/${id}-senior-devops-engineer?oga=true`,
+      jobAd:{sections:{jobDescription:{text:'<p>Work on infrastructure.</p>'}}}
+    });
+  }});
+  assert.equal(paths.length, 4);
+  assert.equal(paths.some((path) => path.includes('offset=1')), true);
+  const records = recordsFromListings(source, rows, now);
+  assert.equal(records.length, 2);
+  assert.equal(records[0].work_mode, 'hybrid');
+  assert.equal(records[0].country, 'Germany');
+  assert.equal(records[0].description, 'Work on infrastructure.');
+});
+
+test('Recruitee parses published careers XML and Workable accepts official redirect responses', async () => {
+  const recruitee = sourceFrom({provider:'recruitee', careerUrl:'https://acme.recruitee.com/'});
+  const recruiteeRows = await collectPublicListings(recruitee, {fetcher:async () => new Response(
+    '<hash><offers><offer><id>52</id><title>Graduate Trainee</title><country-code>SG</country-code>' +
+    '<careers-apply-url>https://acme.recruitee.com/o/trainee/c/new</careers-apply-url>' +
+    '<hybrid>true</hybrid><status>published</status></offer></offers></hash>'
+  )});
+  const [trainee] = recordsFromListings(recruitee, recruiteeRows, now);
+  assert.equal(trainee.job_type, 'graduate');
+  assert.equal(trainee.country, 'Singapore');
+  assert.equal(trainee.work_mode, 'hybrid');
+  await assert.rejects(collectPublicListings(recruitee, {fetcher:async () => new Response(
+    '<!DOCTYPE hash [<!ENTITY x "example text">]><hash><offers/></hash>'
+  )}), /document type declaration/);
+
+  const workable = sourceFrom({provider:'workable', careerUrl:'https://apply.workable.com/acme/'});
+  const workableRows = await collectPublicListings(workable, {fetcher:async (url) => {
+    if (url.startsWith('https://www.workable.com')) {
+      return new Response(null,{status:301,headers:{location:'https://apply.workable.com/api/v1/widget/accounts/acme?details=true'}});
+    }
+    return response({jobs:[{shortcode:'AB12', title:'Senior Application Security Engineer',
+      city:'Melbourne', state:'', country:'Australia', telecommuting:true,
+      application_url:'https://apply.workable.com/j/AB12/apply', employment_type:'Full-time',
+      published_on:'2026-11-16'}]});
+  }});
+  const [security] = recordsFromListings(workable, workableRows, now);
+  assert.equal(security.country, 'Australia');
+  assert.equal(security.job_category, 'cybersecurity');
+  assert.equal(security.employment_type, 'full_time');
+});
+
+test('approved custom JSON feeds require a full snapshot and deduplicate job-specific URLs', async () => {
+  const input = {provider:'custom', careerUrl:'https://acme.org/careers', feedUrl:'https://acme.org/public-jobs.json'};
+  assert.throws(() => sourceFrom(input), /Confirm employer permission/);
+  assert.throws(() => sourceFrom({...input, feedAuthorized:true, feedUrl:'https://another.org/public.json'}), /same HTTPS origin/);
+  const source = sourceFrom({...input, feedAuthorized:true});
+  await assert.rejects(collectPublicListings(source, {fetcher:async () => response({jobs:[]})}), /complete jobs snapshot/);
+  const listing = {title:'Cloud Engineer', application_url:'https://acme.org/careers/123', employment_type:'contract'};
+  const raw = await collectPublicListings(source, {fetcher:async () => response({
+    complete:true, jobs:[listing,{...listing, application_url:listing.application_url + '?utm_source=source'}]
+  })});
+  const records = recordsFromListings(source, raw, now);
+  assert.equal(records.length, 1);
+  assert.match(records[0].external_job_id, /^url:[a-f\d]{64}$/);
+  assert.equal(records[0].employment_type, 'contract');
+});
+
+test('worker can be paused without polling a career source and still applies known deadlines', async () => {
+  const client = fakeClient([]);
+  let ran;
+  const paused = new Promise((resolve) => { ran = resolve; });
+  const stop = startMonitorWorker(client, {beforeTick:async () => {
+    ran();
+    return false;
+  }});
+  await paused;
+  stop();
+  assert.deepEqual(client.requests.map(({name}) => name), ['expire_radar_deadlines']);
 });

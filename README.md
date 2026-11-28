@@ -37,8 +37,8 @@ tests/                Connector and verified synchronization tests
 
 - `public.companies` remains the company directory. The **Companies → Directory** view reads only 50 rows at a time and supports name/country filtering.
 - Apply `supabase/migrations/20261120200000_verified_jobs_search.sql` to add `company_sources`, `jobs`, `monitoring_logs`, indexes, RLS policies, and the bounded search RPC.
-- Verified sources are separate from the directory. **Companies → Feed status** requires server-side Supabase service-role access and an admin token; adding a source tests its official ATS feed but leaves monitoring disabled.
-- Enable monitoring explicitly for an already-tested source. The scheduler checks due sources every 15 seconds, but external feed polling follows each source's configured interval, bounded concurrency, and exponential retry backoff.
+- Verified sources are separate from the directory. **Companies → Feed status** requires server-side Supabase service-role access and an admin token; adding a source tests its official ATS feed and automatically enables monitoring with a three-hour default interval.
+- The scheduler checks due sources every 15 seconds, but requests each external feed only when its configured interval is due, with bounded concurrency and exponential retry backoff. Monitoring can be paused for individual sources.
 - The worker upserts by `(source_id, external_job_id)`, records new/updated/closed events, and only marks a job verified when its application URL is job-specific and on the source's official ATS host.
 - Supabase job search returns at most 50 rows per request and only listings verified within the previous seven days. Until the migration is applied and an admin configures a source, search results are empty or show a clear setup error; no sample jobs are injected.
 - Existing MongoDB persistence and company monitoring remain separate and unchanged. Set `MONGODB_URI` to retain that legacy data; without it the old API runs in memory.
