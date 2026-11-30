@@ -12,6 +12,7 @@ import {
 import { JobDetail, JobsPage } from "./platform-jobs.jsx";
 import { ActivityList, AdminToken, CompaniesPage, CompanyProfile } from "./platform-companies.jsx";
 import { AccountJobs, AuthPage, SettingsPage } from "./platform-account.jsx";
+import { PublicSearch } from "./public-search.jsx";
 import "./platform.css";
 
 const NAVIGATION = [
@@ -311,6 +312,12 @@ export function GlobalPlatform({ LegacyManage, SourceManage, initialSaved }) {
   const account = accountResource.data;
   const dark = theme === "dark" || (theme === "system" && systemDark);
   const loadedPreference = account?.preferences?.theme;
+  const path = location.pathname.replace(/\/$/, "") || "/";
+  const view = new URLSearchParams(location.search).get("view");
+  const companyId = path.match(/^\/companies\/([^/]+)$/)?.[1];
+  const publicPage = path === "/" || (path === "/jobs" && view !== "advanced") ||
+    (path === "/companies" && !view) || (Boolean(companyId) && view !== "profile");
+  const darkPage = dark && !publicPage;
 
   const navigate = useCallback((path, { replace = false, preserveScroll = false } = {}) => {
     const next = new URL(path, window.location.origin);
@@ -347,13 +354,13 @@ export function GlobalPlatform({ LegacyManage, SourceManage, initialSaved }) {
     return () => media.removeEventListener("change", changed);
   }, []);
   useEffect(() => {
-    document.documentElement.style.colorScheme = dark ? "dark" : "light";
-    document.querySelector('meta[name="theme-color"]')?.setAttribute("content", dark ? "#11171a" : "#f5f7f7");
-  }, [dark]);
+    document.documentElement.style.colorScheme = darkPage ? "dark" : "light";
+    document.querySelector('meta[name="theme-color"]')?.setAttribute("content", darkPage ? "#11171a" : "#f7f9f8");
+  }, [darkPage]);
   useEffect(() => {
     const page = location.pathname.startsWith("/jobs/") ? "Job details" : location.pathname.startsWith("/companies/") ? "Company profile" :
       NAVIGATION.flatMap(([, links]) => links).find(([path]) => path === location.pathname)?.[1];
-    document.title = page ? `${page} · InternRadar` : "InternRadar · Global jobs and internships";
+    document.title = page ? `${page} · InternRadar` : "InternRadar · Internships and fresher roles";
   }, [location.pathname]);
   useEffect(() => persist("internradar:saved", JSON.stringify(localSaved)), [localSaved]);
   useEffect(() => {
@@ -443,7 +450,7 @@ export function GlobalPlatform({ LegacyManage, SourceManage, initialSaved }) {
     location, navigate, theme, applyTheme, adminToken, setAdminToken, session, authLoading, account,
     accountResource, localSaved, isSaved, toggleSaved, toggleAccountItem, busy, saveHistory, signOut,
   }}>
-    <div className={`ir-app ${dark ? "ir-dark" : ""}`}>
+    {publicPage ? <PublicSearch companyId={companyId} /> : <div className={`ir-app ${dark ? "ir-dark" : ""}`}>
       <a href="#app-main" className="ir-skip">Skip to content</a>
       <Sidebar open={menuOpen} close={() => setMenuOpen(false)} />
       <div className="ir-workspace">
@@ -454,6 +461,6 @@ export function GlobalPlatform({ LegacyManage, SourceManage, initialSaved }) {
         </main>
         <footer className="ir-footer"><span>InternRadar</span><span>Application links open on official career sites.</span></footer>
       </div>
-    </div>
+    </div>}
   </PlatformContext.Provider>;
 }

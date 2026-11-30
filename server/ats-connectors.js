@@ -379,9 +379,15 @@ function plainLocation(value) {
   };
 }
 
-function mapGreenhouse(raw) {
+function mapGreenhouse(raw, source) {
+  const employerUrl = parseCareerHttps(raw.absolute_url);
+  const embeddedJobId = String(raw.id);
+  const boardUrl = new URL(source.career_url);
+  const hostedJob = /^\d+$/.test(embeddedJobId) && employerUrl?.searchParams.get('gh_jid') === embeddedJobId
+    ? new URL(`${boardUrl.pathname.replace(/\/$/, '')}/jobs/${embeddedJobId}`, boardUrl.origin).href
+    : null;
   return {
-    id:raw.id, title:raw.title, urls:[raw.absolute_url], description:raw.content,
+    id:raw.id, title:raw.title, urls:[raw.absolute_url, hostedJob], description:raw.content,
     locations:[plainLocation(raw.location), ...(raw.offices || []).map(plainLocation)],
     posted:raw.first_published, updated:raw.updated_at, hidden:raw.internal_job_id === null
   };
@@ -532,6 +538,6 @@ export async function collectPublicListings(source, options = {}) {
   if (list.length > MAX_PAGES * PAGE_SIZE) throw new Error('Career feed exceeds the supported listing count.');
   return list.map((raw) => {
     if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw new Error('Career feed contains an invalid listing.');
-    return adapter.map(raw);
+    return adapter.map(raw, source);
   });
 }

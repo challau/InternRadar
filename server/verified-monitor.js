@@ -1,3 +1,4 @@
+import {Buffer} from 'node:buffer';
 import {createHash, randomUUID} from 'node:crypto';
 import {cleanText, countriesFor} from '../shared/jobs.js';
 import {
@@ -47,7 +48,7 @@ export function validateSourceInput(input = {}) {
   }
   const minimum = MIN_POLL_INTERVAL[provider];
   const interval = input.pollIntervalMinutes == null || input.pollIntervalMinutes === ''
-    ? minimum
+    ? 60
     : Number(input.pollIntervalMinutes);
   if (!Number.isInteger(interval) || interval < minimum || interval > 10080) {
     throw new Error(`Polling interval must be between ${minimum} minutes and 7 days for this connector.`);

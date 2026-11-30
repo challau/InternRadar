@@ -9,6 +9,14 @@ import {
 
 const directoryCols = 'id,name,website,country,careers_url,official_verified_at';
 const sourceCols = 'id,company_id,provider,career_url,connection_status,monitoring_enabled,is_verified,last_checked_at,last_successful_at,next_sync_at';
+const discoveryStatuses = {
+  queued: 'discovery_queued',
+  running: 'discovery_running',
+  verified: 'pending_verification',
+  unsupported: 'unsupported',
+  needs_review: 'needs_review',
+  failed: 'discovery_failed'
+};
 const fail = (message, status) => httpError(status, message);
 
 function text(value, max) {
@@ -34,11 +42,39 @@ export function companyMonitoringStatus(sources) {
   return enabled.some(({ connection_status }) => connection_status === 'failed') ? 'sync_failed' : 'pending_verification';
 }
 
+function publicCompany(company, sources, discoveries, monitoringAvailable) {
+  const discoveryStatus = discoveries.get(String(company.id));
+  const status = sources.length
+    ? companyMonitoringStatus(sources)
+    : discoveryStatuses[discoveryStatus] || 'discovered';
+  const lastCheckedAt = sources.map(({ last_checked_at }) => last_checked_at).filter(Boolean).sort().at(-1) || null;
+  const lastSynchronized = sources.map(({ last_successful_at }) => last_successful_at).filter(Boolean).sort().at(-1) || null;
+  return {
+    ...company,
+    careers_url: company.careers_url || sources.find(({ is_verified }) => is_verified)?.career_url || null,
+    status: monitoringAvailable ? status : 'monitoring_unknown',
+    lastCheckedAt,
+    lastSynchronized
+  };
+}
+
 async function sourceRows(client, ids) {
   if (!client || !ids.length) return [];
   const { data } = requireResult(await client.from('company_sources').select(sourceCols)
     .in('company_id', ids).order('id'), 'Could not load career-source status.');
   return data || [];
+}
+
+async function latestDiscoveryStatuses(client, ids) {
+  const latest = new Map();
+  if (!client || !ids.length) return latest;
+  const { data } = requireResult(await client.from('company_discovery_requests').select('company_id,status')
+    .in('company_id', ids).order('updated_at', { ascending: false }).order('id'), 'Could not load career-source discovery status.');
+  for (const { company_id, status } of data || []) {
+    const key = String(company_id);
+    if (!latest.has(key)) latest.set(key, status);
+  }
+  return latest;
 }
 
 async function directoryPage(client, adminClient, params) {
@@ -53,16 +89,19 @@ async function directoryPage(client, adminClient, params) {
   if (country) query = query.ilike('country', exactILike(country));
   const { data, count } = requireResult(await query, 'Could not load the company directory.');
   const entries = data || [];
-  const sources = await sourceRows(adminClient, entries.map(({ id }) => id));
+  const ids = entries.map(({ id }) => id);
+  const [sources, discoveries] = await Promise.all([
+    sourceRows(adminClient, ids), latestDiscoveryStatuses(adminClient, ids)
+  ]);
   const byCompany = new Map();
   for (const source of sources) {
     const key = String(source.company_id);
     if (!byCompany.has(key)) byCompany.set(key, []);
     byCompany.get(key).push(source);
   }
-  const items = entries.map((company) => ({
-    ...company, status: companyMonitoringStatus(byCompany.get(String(company.id)) || [])
-  }));
+  const items = entries.map((company) => publicCompany(
+    company, byCompany.get(String(company.id)) || [], discoveries, Boolean(adminClient)
+  ));
   return { items, total: count || 0, page, pageSize };
 }
 
@@ -78,14 +117,15 @@ async function freshJobCount(client, id, type) {
 async function directoryProfile(publicClient, adminClient, id) {
   const company = await loadDirectoryCompany(publicClient, id);
   if (!company) throw fail('Company record was not found.', 404);
-  const [sources, total, internships, fullTime] = await Promise.all([
-    sourceRows(adminClient, [id]), freshJobCount(publicClient, id),
+  const [sources, discoveries, total, internships, fullTime] = await Promise.all([
+    sourceRows(adminClient, [id]), latestDiscoveryStatuses(adminClient, [id]), freshJobCount(publicClient, id),
     freshJobCount(publicClient, id, 'internship'), freshJobCount(publicClient, id, 'full_time')
   ]);
-  const lastSynchronized = sources.map(({ last_successful_at }) => last_successful_at).filter(Boolean).sort().at(-1) || null;
-  return { ...company, status: companyMonitoringStatus(sources), sources,
-    careers_url: company.careers_url || sources.find(({ is_verified }) => is_verified)?.career_url || null,
-    counts: { total, internships, fullTime }, lastSynchronized };
+  return {
+    ...publicCompany(company, sources, discoveries, Boolean(adminClient)),
+    sources,
+    counts: { total, internships, fullTime }
+  };
 }
 
 async function addCompany(client, input) {

@@ -1,5 +1,6 @@
 import express from 'express';
 import {createHash, timingSafeEqual} from 'node:crypto';
+import {Buffer} from 'node:buffer';
 import {createClient} from '@supabase/supabase-js';
 import {createCompanyRouter} from '../../../server/company-api.js';
 import {createPlatformRouter} from '../../../server/platform-api.js';

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { searchVerifiedJobs } from '../server/job-search.js';
+import { searchGlobalJobs, searchVerifiedJobs } from '../server/job-search.js';
 
 test('job search clamps result windows and maps filters to the RPC', async () => {
   let called;
@@ -41,4 +41,30 @@ test('search reports an uninitialized migration rather than returning fake jobs'
     searchVerifiedJobs(client, {}),
     { status: 503, message: 'Verified job search is not initialized. Apply the Supabase jobs migration first.' }
   );
+});
+
+test('early-career search sends role intent and pagination to the database', async () => {
+  const calls = [];
+  const client = {
+    async rpc(name, args) {
+      calls.push({ name, args });
+      return { data: { total: 32, items: [{ id: 8, opportunity_type: 'internship' }] }, error: null };
+    }
+  };
+  const results = await searchGlobalJobs(client, {
+    q: 'SDE intern in India', scope: 'early-career', company_id: '32', page: '2', limit: '10'
+  });
+  await searchGlobalJobs(client, { q: 'fresher', scope: 'early-career' });
+  await searchGlobalJobs(client, { q: 'Backend developer', scope: 'early-career' });
+  await searchGlobalJobs(client, { q: 'talent', type: 'full_time' });
+  assert.deepEqual(results, { items: [{ id: 8, opportunity_type: 'internship' }], total: 32, page: 2, pageSize: 10 });
+  assert.equal(calls[0].name, 'search_global_jobs');
+  assert.equal(calls[0].args.p_query, 'SDE in India');
+  assert.equal(calls[0].args.p_company_id, '32');
+  assert.equal(calls[0].args.p_job_type, 'early_career_internship');
+  assert.equal(calls[0].args.p_offset, 10);
+  assert.equal(calls[1].args.p_job_type, 'early_career_fresher');
+  assert.equal(calls[1].args.p_query, null);
+  assert.equal(calls[2].args.p_job_type, 'early_career');
+  assert.equal(calls[3].args.p_employment_type, 'full_time');
 });

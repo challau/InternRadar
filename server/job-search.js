@@ -66,6 +66,8 @@ const EXPERIENCE_RANGES = new Map([
 ]);
 const EXPERIENCE_LEVELS = new Set(['student','fresher','entry','mid','senior']);
 const POSTED_WINDOWS = new Set(['24h','7d','30d']);
+const INTERNSHIP_TERMS = /\b(?:interns?|internships?)\b/gi;
+const FRESHER_TERMS = /\b(?:freshers?|new[- ]grad(?:s|uates?)?|entry[- ]level|graduate[- ](?:programs?|roles?|jobs?))\b/gi;
 const COUNTRY_ALIASES = new Map([
   ['us','United States'], ['usa','United States'], ['united states of america','United States'],
   ['uk','United Kingdom'], ['gb','United Kingdom'], ['uae','United Arab Emirates']
@@ -113,6 +115,16 @@ export async function searchGlobalJobs(client, query = {}) {
   const filters = parseGlobalJobFilters(query);
   if (query.company_id && !filters.p_company_id) {
     throw Object.assign(new Error('Enter a valid company ID.'), {status:400});
+  }
+  if (query.scope === 'early-career') {
+    const original = filters.p_query || '';
+    const withoutInternship = original.replace(INTERNSHIP_TERMS, ' ');
+    const withoutRoleTypes = withoutInternship.replace(FRESHER_TERMS, ' ');
+    const internships = original !== withoutInternship;
+    const freshers = withoutInternship !== withoutRoleTypes;
+    filters.p_query = withoutRoleTypes.replace(/\s+/g, ' ').trim() || null;
+    filters.p_job_type = internships === freshers ? 'early_career'
+      : internships ? 'early_career_internship' : 'early_career_fresher';
   }
   const {data,error} = await client.rpc('search_global_jobs', {
     ...filters,

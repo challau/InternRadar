@@ -1,3 +1,5 @@
+import process from 'node:process';
+
 const MAX_ATTEMPTS = 5;
 
 export function emailAlertsConfigured(env = process.env) {

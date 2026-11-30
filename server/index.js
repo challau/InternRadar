@@ -1,9 +1,14 @@
 import express from 'express';
 import {MongoClient} from 'mongodb';
 import {collectCompanyJobs, normalizeCompany, testCompanyConnection} from '../shared/jobs.js';
-import {searchVerifiedJobs} from './job-search.js';
+import {searchGlobalJobs, searchVerifiedJobs} from './job-search.js';
 import {supabasePublic,supabaseAdmin} from './supabase.js';
 import {runDueSourceSync, syncVerifiedSource, validateSourceInput} from './verified-monitor.js';
+import {createCompanyRouter} from './company-api.js';
+import {createPlatformRouter} from './platform-api.js';
+import {createAccountRouter} from './account-api.js';
+import {apiErrorHandler} from './http.js';
+import {forwardPublicApi, isPublicApiPath} from './public-api-proxy.js';
 import {existsSync} from 'node:fs';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
@@ -53,6 +58,24 @@ function adminOnly(req, res, next) {
   }
   next();
 }
+
+if (!supabasePublic) {
+  app.use(async (req, res, next) => {
+    if (!['GET', 'HEAD'].includes(req.method) || !isPublicApiPath(req.path)) return next();
+    const request = new Request(new URL(req.originalUrl, 'http://127.0.0.1'), {method:req.method});
+    const response = await forwardPublicApi(request, process.env.INTERNRADAR_PUBLIC_API_ORIGIN || undefined);
+    for (const name of ['content-type', 'cache-control']) {
+      if (response.headers.has(name)) res.set(name, response.headers.get(name));
+    }
+    res.status(response.status).send(Buffer.from(await response.arrayBuffer()));
+  });
+}
+const globalDependencies = {publicClient:supabasePublic, adminClient:supabaseAdmin, adminOnly};
+app.use('/api/global/companies', createCompanyRouter({...globalDependencies, searchJobs:searchGlobalJobs}));
+app.use('/api/global', createPlatformRouter(globalDependencies), createAccountRouter(globalDependencies));
+app.use('/api/global', (req, res) => res.status(404).json({error:'API route not found.'}));
+app.use(apiErrorHandler);
+
 function logActivity(type, company, details = '') {
   snapshot.activity.unshift({id:crypto.randomUUID(), type, company:company?.name || 'System', details, at:new Date().toISOString()});
   snapshot.activity = snapshot.activity.slice(0, 200);
@@ -355,7 +378,8 @@ async function syncDueVerifiedSources() {
     .finally(() => { verifiedSyncInFlight = null; });
   return verifiedSyncInFlight;
 }
-app.listen(port, process.env.HOST || '0.0.0.0', () => console.log(`InternConnect: http://127.0.0.1:${port}`));
+const host = process.env.HOST || '127.0.0.1';
+app.listen(port, host, () => console.log(`InternRadar: http://${host}:${port}`));
 await syncDueCompanies().catch(error => console.error(`Initial synchronization failed: ${error.message}`));
 setInterval(() => syncDueCompanies().catch(error => console.error(`Scheduled synchronization failed: ${error.message}`)), 15_000).unref();
 await syncDueVerifiedSources();

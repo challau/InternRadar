@@ -1,0 +1,115 @@
+.ir-public {
+  --public-bg: #f7f9f8;
+  --public-panel: #fff;
+  --public-text: #172d26;
+  --public-muted: #50645c;
+  --public-line: #dbe6e0;
+  --public-green: #136951;
+  --public-green-deep: #0c533e;
+  --public-green-soft: #e4f2eb;
+  min-height: 100vh;
+  color-scheme: light;
+  background: var(--public-bg);
+  color: var(--public-text);
+  font-family: "DM Sans", system-ui, sans-serif;
+  line-height: 1.5;
+}
+
+.ir-public :focus-visible { outline: 2px solid var(--public-green); outline-offset: 3px; }
+.ir-public main:focus, .ir-public h2:focus { outline: none; }
+.ir-public .ir-skip:focus { color: var(--public-green); background: var(--public-panel); }
+.public-wrap { width: min(100% - 64px, 1100px); margin-inline: auto; }
+
+.public-header { background: var(--public-panel); border-bottom: 1px solid var(--public-line); }
+.public-header-content { display: flex; align-items: center; justify-content: space-between; min-height: 68px; gap: 14px; }
+.public-brand { display: inline-flex; align-items: center; gap: 10px; font: 800 1.1875rem "Manrope", system-ui, sans-serif; letter-spacing: -.045em; }
+.public-brand > span { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 10px; color: #fff; background: var(--public-green); }
+.public-header nav { display: flex; align-items: center; gap: 4px; }
+.public-header nav a { padding: 8px 13px; border-radius: 8px; color: var(--public-muted); font-size: .9375rem; font-weight: 650; white-space: nowrap; }
+.public-header nav a:hover, .public-header nav a[aria-current] { color: var(--public-green-deep); background: var(--public-green-soft); }
+
+.public-hero { background: linear-gradient(115deg, #edf7f1 0%, #e3f1e9 72%, #dceee5 100%); border-bottom: 1px solid #d5e6dc; }
+.public-hero-content { padding-block: clamp(37px, 6.7vw, 78px); }
+.public-hero h1 { max-width: 24ch; font: 800 clamp(2.15rem, 5.15vw, 3.75rem)/1.08 "Manrope", system-ui, sans-serif; letter-spacing: -.065em; overflow-wrap: anywhere; }
+.public-hero p { margin-top: 15px; color: var(--public-muted); font-size: clamp(1rem, 2vw, 1.125rem); }
+.public-profile-meta { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 15px; min-height: 26px; margin-top: 16px; color: var(--public-muted); font-size: .9375rem; }
+.public-profile-meta > span { display: inline-flex; align-items: center; gap: 6px; }
+.public-profile-meta a { color: var(--public-green-deep); font-weight: 700; text-decoration: underline; text-underline-offset: 3px; }
+
+.public-search { display: flex; align-items: center; gap: 12px; max-width: 700px; min-height: 62px; margin-top: 25px; padding: 6px 6px 6px 16px; border: 1px solid #bbd2c4; border-radius: 12px; background: var(--public-panel); box-shadow: 0 3px 13px #1646340d; color: var(--public-muted); }
+.public-search:focus-within { border-color: var(--public-green); box-shadow: 0 0 0 3px #13695126; }
+.public-search input { flex: 1; min-width: 0; min-height: 42px; padding: 0; border: 0; outline: none; background: transparent; color: var(--public-text); font: inherit; }
+.public-search input:focus-visible { outline: none; }
+.public-search input::placeholder { color: #556b61; opacity: 1; }
+.public-search input::-webkit-search-cancel-button { display: none; }
+.public-clear { display: grid; flex: 0 0 auto; place-items: center; width: 34px; height: 36px; padding: 0; border-radius: 7px; }
+.public-clear:hover { background: var(--public-green-soft); color: var(--public-green-deep); }
+.public-primary, .public-secondary { display: inline-flex; justify-content: center; align-items: center; min-height: 44px; padding: 8px 17px; border: 1px solid transparent; border-radius: 8px; font-size: .9375rem; font-weight: 750; white-space: nowrap; }
+.public-primary { background: var(--public-green); color: #fff; }
+.public-primary:hover { background: var(--public-green-deep); }
+.public-secondary { border-color: #cadad1; color: var(--public-green-deep); background: var(--public-panel); }
+.public-secondary:hover:enabled { border-color: var(--public-green); background: var(--public-green-soft); }
+
+.public-body { padding-block: 34px 52px; }
+.public-results-heading { display: flex; align-items: flex-start; flex-wrap: wrap; justify-content: space-between; gap: 10px 18px; margin-bottom: 19px; }
+.public-results-heading h2 { scroll-margin-top: 16px; font: 800 clamp(1.375rem, 3vw, 1.6875rem)/1.25 "Manrope", system-ui, sans-serif; letter-spacing: -.045em; }
+.public-results-heading p { margin-top: 5px; color: var(--public-muted); overflow-wrap: anywhere; }
+.public-total { display: inline-block; color: var(--public-muted); font-size: .9375rem; font-weight: 700; line-height: 2; }
+.public-company-grid, .public-role-list { display: grid; gap: 12px; margin: 0; padding: 0; list-style: none; }
+.public-company-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.public-company-card, .public-role-card { border: 1px solid var(--public-line); border-radius: 11px; background: var(--public-panel); }
+.public-company-card { display: flex; flex-direction: column; justify-content: space-between; gap: 12px; padding: 15px; }
+.public-company-link { display: flex; align-items: center; gap: 10px; min-width: 0; border-radius: 5px; }
+.public-company-link > span:last-child { display: grid; min-width: 0; }
+.public-company-link strong { font-size: 1rem; line-height: 1.32; overflow-wrap: anywhere; }
+.public-company-link:hover strong, a.public-role-company:hover { color: var(--public-green-deep); text-decoration: underline; text-underline-offset: 3px; }
+.public-company-link small { margin-top: 2px; color: var(--public-muted); font-size: .875rem; }
+.public-company-status { display: flex; flex-wrap: wrap; gap: 5px 12px; align-items: center; font-size: .875rem; }
+.public-monitor-status { color: var(--public-muted); font-weight: 650; }
+.public-monitor-status[data-status="active_monitoring"] { color: var(--public-green-deep); }
+.public-monitor-status:is([data-status="sync_failed"], [data-status="discovery_failed"]) { color: #9a422b; }
+.public-check-time { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 4px; color: var(--public-muted); }
+
+.public-role-card { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 15px; align-items: start; padding: 18px; }
+.public-role-card h3 { margin: 5px 0 1px; font: 800 1.125rem/1.3 "Manrope", system-ui, sans-serif; letter-spacing: -.025em; overflow-wrap: anywhere; }
+.public-role-type { display: inline-block; padding: 2px 8px; border-radius: 6px; background: var(--public-green-soft); color: var(--public-green-deep); font-size: .875rem; font-weight: 750; }
+.public-role-company { display: inline-block; font-size: .9375rem; font-weight: 650; overflow-wrap: anywhere; }
+.public-role-meta { display: flex; flex-wrap: wrap; gap: 6px 17px; margin-top: 8px; color: var(--public-muted); font-size: .875rem; }
+.public-role-meta > span { display: inline-flex; align-items: center; gap: 4px; }
+.public-apply { align-self: center; }
+
+.public-empty, .public-error { padding: 19px; border: 1px solid var(--public-line); border-radius: 11px; color: var(--public-muted); background: var(--public-panel); }
+.public-empty h3 { font-size: 1rem; }
+.public-empty p { margin-top: 4px; }
+.public-error { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; color: #813a29; border-color: #ecd3ca; background: #fffaf8; }
+.public-error button { margin-left: auto; }
+.public-pagination { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-top: 18px; color: var(--public-muted); font-size: .9375rem; }
+.public-pagination > div { display: flex; gap: 8px; }
+
+@media (max-width: 800px) {
+  .public-company-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+@media (max-width: 490px) {
+  .public-wrap { width: calc(100% - 32px); }
+  .public-header-content { min-height: 60px; gap: 6px; }
+  .public-brand { gap: 6px; font-size: 1.0625rem; }
+  .public-brand > span { width: 30px; height: 30px; border-radius: 8px; }
+  .public-brand svg { width: 18px; height: 18px; }
+  .public-header nav { gap: 2px; }
+  .public-header nav a { padding: 7px 8px; font-size: .875rem; }
+  .public-hero h1 { font-size: clamp(2rem, 8.25vw, 2.5rem); }
+  .public-search { gap: 7px; padding-left: 10px; }
+  .public-search > svg { width: 17px; }
+  .public-search .public-primary { padding-inline: 11px; }
+  .public-search .public-clear { width: 28px; }
+  .public-body { padding-top: 25px; }
+  .public-company-grid { grid-template-columns: minmax(0, 1fr); }
+  .public-role-card { grid-template-columns: auto minmax(0, 1fr); gap: 10px; padding: 12px; }
+  .public-apply { grid-column: 2; justify-self: start; }
+  .public-pagination .public-secondary { padding-inline: 10px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ir-public :is(a, button, input) { transition: none; }
+}

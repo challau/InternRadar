@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import process from 'node:process';
 import { fetchRobotsAllowed, parsePublicUrl, PublicFetchError } from './company-network.js';
 import { identifyCareerBoard, identifyCareerProvider } from './ats-connectors.js';
 import { validateSourceInput } from './verified-monitor.js';
@@ -361,7 +362,8 @@ async function processDiscovery(client, task, options) {
   const now = options.now || new Date().toISOString();
   try {
     const company = task.company_id ? await loadDirectoryCompany(client, task.company_id) : await exactCompanyMatch(client, task.search_name);
-    const signal = AbortSignal.timeout(45_000);
+    const discoveryTimeout = AbortSignal.timeout(45_000);
+    const signal = options.signal ? AbortSignal.any([options.signal, discoveryTimeout]) : discoveryTimeout;
     const bulk = task.priority <= bulkPriority;
     const result = await discoverOfficialSource(task.search_name, company, {
       ...options, signal, ...(bulk ? { search: async () => [] } : {})

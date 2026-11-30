@@ -1,4 +1,6 @@
 import {timingSafeEqual} from 'node:crypto';
+import {Buffer} from 'node:buffer';
+import process from 'node:process';
 
 export function httpError(status, message, code) {
   return Object.assign(new Error(message), {status, code});

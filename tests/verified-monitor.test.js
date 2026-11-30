@@ -20,7 +20,7 @@ const posting = {
 
 test('official source configuration discovers board IDs, applies connector intervals and keeps explicit settings', () => {
   const input = {provider:'greenhouse', boardId:'acme', careerUrl:greenhouse.career_url};
-  assert.equal(validateSourceInput(input).poll_interval_minutes, 15);
+  assert.equal(validateSourceInput(input).poll_interval_minutes, 60);
   assert.deepEqual(validateSourceInput({...input, pollIntervalMinutes:180}), {
     provider:'greenhouse', board_id:'acme', career_url:greenhouse.career_url, poll_interval_minutes:180
   });
@@ -97,6 +97,13 @@ test('a posting with a non-official application link preserves the existing snap
   }), /job-specific official application URL/);
   assert.deepEqual(client.requests.map(({name}) => name), ['claim_radar_sources','fail_radar_source']);
   assert.equal(client.requests[1].args.p_source_id, 11);
+});
+
+test('a Greenhouse posting embedded on an employer page retains its official board application link', async () => {
+  const rows = await collectPublicListings(greenhouse, {fetcher:async () => response({jobs:[
+    {...posting, absolute_url:'https://www.acme.org/careers?gh_jid=123'}
+  ]})});
+  assert.equal(recordsFromListings(greenhouse, rows, now)[0].application_url, posting.absolute_url);
 });
 
 test('scheduled source claims include pending sources and respect the recorded Retry-After', async () => {
