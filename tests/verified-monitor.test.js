@@ -106,6 +106,13 @@ test('a Greenhouse posting embedded on an employer page retains its official boa
   assert.equal(recordsFromListings(greenhouse, rows, now)[0].application_url, posting.absolute_url);
 });
 
+test('a literal angle-bracketed posting title does not invalidate the employer snapshot', async () => {
+  const rows = await collectPublicListings(greenhouse, {fetcher:async () => response({jobs:[
+    {...posting, title:'<insert your dream job here> '}
+  ]})});
+  assert.equal(recordsFromListings(greenhouse, rows, now)[0].title, '<insert your dream job here>');
+});
+
 test('scheduled source claims include pending sources and respect the recorded Retry-After', async () => {
   const client = fakeClient([{...greenhouse, monitoring_enabled:true, is_verified:false}]);
   const results = await runDueSourceSync(client, {

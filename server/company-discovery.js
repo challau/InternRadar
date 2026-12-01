@@ -381,6 +381,7 @@ async function processDiscovery(client, task, options) {
     }, now);
     return result.status;
   } catch (error) {
+    console.warn(JSON.stringify({event:'career_discovery_failure', companyId:task.company_id, code:error.code || error.name, reason:String(error.message).slice(0,160)}));
     const review = ['AMBIGUOUS_COMPANY', 'DISCOVERY_NOT_CONFIGURED'].includes(error.code) || error.status === 409;
     const next = new Date(Date.parse(now) + Math.min(60, 5 * 2 ** Math.max(0, task.attempts - 1)) * 60_000).toISOString();
     const status = review ? 'needs_review' : task.attempts >= 4 ? 'failed' : 'queued';
@@ -396,7 +397,7 @@ export async function runCompanyDiscovery(client, options = {}) {
   if (!client) return [];
   const now = options.now || new Date().toISOString();
   const configuredBulkLimit = Number(options.bulkLimit ?? process.env.DISCOVERY_BULK_PER_TICK ?? 2);
-  const bulkLimit = Number.isInteger(configuredBulkLimit) ? Math.max(0, Math.min(configuredBulkLimit, 8)) : 2;
+  const bulkLimit = Number.isInteger(configuredBulkLimit) ? Math.max(0, Math.min(configuredBulkLimit, 12)) : 2;
   const due = () => client.from('company_discovery_requests').select('*')
     .or(`and(status.eq.queued,next_attempt_at.lte.${now}),and(status.eq.running,lease_until.lte.${now})`)
     .order('next_attempt_at').order('id');

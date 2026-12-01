@@ -19,7 +19,7 @@ export async function forwardPublicApi(request, origin = SUPABASE_PUBLIC_API_ORI
     const upstream = await fetch(`${origin.replace(/\/+$/, '')}${pathname}${search}`, {
       method:request.method,
       headers:{Accept:'application/json'},
-      redirect:'error',
+      redirect:'manual',
       signal:AbortSignal.timeout(12_000)
     });
     if (upstream.headers.get('Content-Type')?.includes('application/json')) {

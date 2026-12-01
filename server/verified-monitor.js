@@ -232,7 +232,9 @@ export function recordsFromListings(source, listings, now) {
   const records = [];
   for (const listing of listings) {
     if (listing.hidden) continue;
-    const title = textValue(listing.title, 350);
+    const title = textValue(listing.title, 350) || (typeof listing.title === 'string'
+      ? listing.title.replaceAll('\0', '').trim().slice(0, 350)
+      : null);
     if (!title) throw new Error('Career feed returned a listing without an original title.');
     const urls = listing.urls || [];
     const applicationUrl = urls.map((url) => officialApplicationURL(source, url)).find(Boolean);

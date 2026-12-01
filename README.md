@@ -19,7 +19,7 @@ Open [http://127.0.0.1:4317](http://127.0.0.1:4317). The local app reads the sam
 
 ## Company coverage
 
-The directory includes all tracked company records and loads them in pages. Every connected career feed is scheduled for an hourly check. Employers without a verified, supported feed remain visible with their coverage status. A failed check may retry later, according to the provider's rate limits.
+The public directory and search use the 487 employers in the imported India company watchlist. Both India-based companies and multinationals with an India presence are included. Every connected career feed is scheduled for an hourly check. Employers without a verified, supported feed remain visible with their coverage status. A failed check may retry later, according to the provider's rate limits.
 
 Jobs must have a current verified posting and a job-specific employer application link. The search uses early-career titles and eligibility signals. Confirm the requirements on the employer's listing before applying.
 
@@ -27,9 +27,9 @@ Jobs must have a current verified posting and a job-specific employer applicatio
 
 The public site uses a React frontend, an Express API, and Supabase. The Sites Worker forwards public reads to the API. A Supabase worker checks due boards independently of whether anyone has the website open.
 
-1. Apply the SQL in `supabase/migrations/` in order to a Supabase project. Populate `public.companies` with company names and official websites.
+1. Apply the SQL in `supabase/migrations/` in order to a Supabase project. The India watchlist migration loads the supplied names and websites.
 2. Copy `.env.example` to `.env` and set the Supabase URL, publishable key, service role key, and admin token for your backend. Keep the service role key and admin token server-side.
-3. Register additional official feeds and use `node server/enqueue-directory.js --apply` to queue coverage checks for any remaining directory records. Run `node server/background.js` for ongoing checks from a server you control.
+3. Register additional official feeds for watchlisted employers. Run `node server/background.js` for ongoing checks from a server you control.
 4. For Supabase-hosted monitoring, build the API and worker with `node scripts/build-edge.mjs internradar-api` and `node scripts/build-edge.mjs internradar-worker`. Deploy their bundles as Edge Functions with gateway JWT verification disabled. Each function checks authorization on its protected routes. Apply `supabase/hosted/runtime-tokens.sql`, then substitute your project reference for `PROJECT_REF` in `supabase/hosted/monitor-cron.sql` and apply it.
 
 Set `INTERNRADAR_PUBLIC_API_ORIGIN` when the local Express server should read from a different hosted API. The preconfigured origin serves the published InternRadar data.

@@ -11,9 +11,12 @@ export async function runHostedMonitorCycle(client) {
   if (deadlines.error) throw new Error('Could not update expired job deadlines.');
   if (!settings.data.enabled) return {enabled:false};
 
+  const {error:queueError} = await client.rpc('requeue_watchlist_checks');
+  if (queueError) throw new Error('Could not queue watchlist checks.');
+
   const [sources, discovery] = await Promise.allSettled([
     syncDueSources(client),
-    runCompanyDiscovery(client, {bulkLimit:8, signal:AbortSignal.timeout(50_000)})
+    runCompanyDiscovery(client, {bulkLimit:12, signal:AbortSignal.timeout(50_000)})
   ]);
   if (sources.status === 'rejected') throw sources.reason;
   if (discovery.status === 'rejected') throw discovery.reason;

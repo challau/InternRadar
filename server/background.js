@@ -30,7 +30,11 @@ if (!supabaseAdmin) {
       return data.enabled;
     }
   });
-  const stopDiscovery = startPeriodicTask('company_discovery',() => runCompanyDiscovery(supabaseAdmin),15_000);
+  const stopDiscovery = startPeriodicTask('company_discovery',async () => {
+    const {error} = await supabaseAdmin.rpc('requeue_watchlist_checks');
+    if (error) throw error;
+    return runCompanyDiscovery(supabaseAdmin, {bulkLimit:4});
+  },15_000);
   const stopAlerts = startPeriodicTask('job_alerts',() => runNotificationCycle(supabaseAdmin),30_000);
   console.info(JSON.stringify({level:'info',event:'background_worker_started'}));
   const stop = () => Promise.all([stopMonitor(),stopDiscovery(),stopAlerts()]);
