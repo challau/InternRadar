@@ -79,15 +79,16 @@ async function waitForHost(host, intervalMs, signal) {
 
 function requestUrl(url, pin, { signal, maxBytes, headers }) {
   return new Promise((resolve, reject) => {
-    const req = request(url, {
+    // Connect to the vetted IP while authenticating the original HTTPS hostname.
+    const req = request({
+      hostname: pin.address,
+      servername: url.hostname,
+      path: url.pathname + url.search,
       agent: false,
       family: pin.family,
       signal,
-      lookup: (_hostname, options, callback) => {
-        if (options.all) callback(null, [pin]);
-        else callback(null, pin.address, pin.family);
-      },
       headers: {
+        host: url.host,
         accept: new Headers(headers).get('accept') || 'text/html, application/json, text/plain',
         'accept-encoding': 'identity',
         'user-agent': USER_AGENT
