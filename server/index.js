@@ -1,4 +1,5 @@
 import express from 'express';
+import {once} from 'node:events';
 import {createServer as createHttpServer} from 'node:http';
 import {MongoClient} from 'mongodb';
 import {collectCompanyJobs, normalizeCompany, testCompanyConnection} from '../shared/jobs.js';
@@ -358,7 +359,6 @@ if (existsSync(path.join(root, 'dist/client/index.html'))) {
   const vite = await createServer({root, server:{middlewareMode:true, hmr:{server:httpServer}}, appType:'spa'});
   app.use(vite.middlewares);
 }
-const port = Number(process.env.PORT || 4317);
 let verifiedSyncInFlight = null;
 let lastVerifiedSchedulerErrorAt = 0;
 async function syncDueVerifiedSources() {
@@ -381,7 +381,24 @@ async function syncDueVerifiedSources() {
   return verifiedSyncInFlight;
 }
 const host = process.env.HOST || '127.0.0.1';
-httpServer.listen(port, host, () => console.log(`InternRadar: http://${host}:${port}`));
+const port = Number(process.env.PORT || 4317);
+async function listen(portNumber) {
+  httpServer.listen(portNumber, host);
+  await once(httpServer, 'listening');
+}
+try {
+  await listen(port);
+} catch (error) {
+  if (error.code !== 'EADDRINUSE') throw error;
+  if (process.env.PORT) {
+    console.error(`Port ${port} is in use. Choose a different PORT or unset PORT for automatic selection.`);
+    process.exit(1);
+  }
+  console.log(`Port ${port} is in use. Selecting an available port.`);
+  await listen(0);
+}
+const urlHost = host.includes(':') ? `[${host}]` : host;
+console.log(`InternRadar: http://${urlHost}:${httpServer.address().port}`);
 await syncDueCompanies().catch(error => console.error(`Initial synchronization failed: ${error.message}`));
 setInterval(() => syncDueCompanies().catch(error => console.error(`Scheduled synchronization failed: ${error.message}`)), 15_000).unref();
 await syncDueVerifiedSources();

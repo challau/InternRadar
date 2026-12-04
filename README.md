@@ -13,7 +13,7 @@ npm ci
 npm run dev
 ```
 
-Open [http://127.0.0.1:4317](http://127.0.0.1:4317). Keep the terminal open while browsing. The website listens on your computer’s loopback address. It reads live results from a shared backend over the internet and needs no account or API keys. Closing the terminal stops your local website. The shared monitor continues to run.
+Open the local URL printed in the terminal and leave the terminal open while browsing. The default is [http://127.0.0.1:4317](http://127.0.0.1:4317). If that port is busy, InternRadar selects an available port automatically. The website listens on your computer’s loopback address. It reads live results from a shared backend over the internet and needs no account or API keys. Closing the terminal stops your local website. The shared monitor continues to run.
 
 ## Company coverage
 
