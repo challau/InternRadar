@@ -1,8 +1,8 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
   Activity, ArrowRight, ArrowUpRight, Bell, Bookmark, BriefcaseBusiness, Building2, CircleAlert,
-  Clock3, Compass, GraduationCap, LayoutDashboard, Menu, Moon, Plus, Radio, Radar, Search,
-  Settings, Sun, X,
+  Clock3, Compass, GraduationCap, LayoutDashboard, Menu, Plus, Radio, Radar, Search,
+  Settings, X,
 } from "lucide-react";
 import { supabase } from "./supabase.js";
 import {
@@ -29,7 +29,6 @@ const NAVIGATION = [
     ["/settings", "Settings", Settings],
   ]],
 ];
-const THEMES = new Set(["system", "dark", "light"]);
 
 function browserLocation() {
   return { pathname: window.location.pathname, search: window.location.search };
@@ -81,8 +80,8 @@ function Sidebar({ open, close }) {
   </>;
 }
 
-function Header({ menuOpen, toggleMenu, dark }) {
-  const { location, session, navigate, applyTheme, saveHistory } = usePlatform();
+function Header({ menuOpen, toggleMenu }) {
+  const { location, session, navigate, saveHistory } = usePlatform();
   const query = location.pathname === "/jobs" ? new URLSearchParams(location.search).get("q") || "" : "";
   const [term, setTerm] = useState(query);
   const input = useRef(null);
@@ -110,9 +109,6 @@ function Header({ menuOpen, toggleMenu, dark }) {
       <kbd title="Control or Command + K">⌘ K</kbd>
     </form>
     <div className="ir-header-actions">
-      <button className="ir-icon-button" title={dark ? "Use light theme" : "Use dark theme"} aria-label={dark ? "Use light theme" : "Use dark theme"} onClick={() => applyTheme(dark ? "light" : "dark", true)}>
-        {dark ? <Sun size={18} /> : <Moon size={17} />}
-      </button>
       <Link to={session ? "/settings?view=alerts" : "/login"} className="ir-button ir-header-account">{session ? <><Bell size={16} /> Alerts</> : "Sign in"}</Link>
     </div>
   </header>;
@@ -295,11 +291,6 @@ function ActivePage({ LegacyManage, SourceManage }) {
 export function GlobalPlatform({ LegacyManage, SourceManage, initialSaved }) {
   const [location, setLocation] = useState(browserLocation);
   const [menuOpen, setMenuOpen] = useState(false);
-  const [theme, setTheme] = useState(() => {
-    const storedTheme = stored("internradar:theme", "system");
-    return THEMES.has(storedTheme) ? storedTheme : "system";
-  });
-  const [systemDark, setSystemDark] = useState(() => matchMedia("(prefers-color-scheme: dark)").matches);
   const [adminToken, setAdminTokenState] = useState(() => stored("internradar:admin-token", "", sessionStorage));
   const [localSaved, setLocalSaved] = useState(initialSaved);
   const [authLoading, setAuthLoading] = useState(Boolean(supabase));
@@ -310,14 +301,11 @@ export function GlobalPlatform({ LegacyManage, SourceManage, initialSaved }) {
   const token = session?.access_token;
   const accountResource = useResource(token ? "/api/global/account" : null, token, 35_000);
   const account = accountResource.data;
-  const dark = theme === "dark" || (theme === "system" && systemDark);
-  const loadedPreference = account?.preferences?.theme;
   const path = location.pathname.replace(/\/$/, "") || "/";
   const view = new URLSearchParams(location.search).get("view");
   const companyId = path.match(/^\/companies\/([^/]+)$/)?.[1];
   const publicPage = path === "/" || (path === "/jobs" && view !== "advanced") ||
     (path === "/companies" && !view) || (Boolean(companyId) && view !== "profile");
-  const darkPage = dark && !publicPage;
 
   const navigate = useCallback((path, { replace = false, preserveScroll = false } = {}) => {
     const next = new URL(path, window.location.origin);
@@ -348,16 +336,6 @@ export function GlobalPlatform({ LegacyManage, SourceManage, initialSaved }) {
     return () => window.removeEventListener("popstate", back);
   }, []);
   useEffect(() => {
-    const media = matchMedia("(prefers-color-scheme: dark)");
-    const changed = (event) => setSystemDark(event.matches);
-    media.addEventListener("change", changed);
-    return () => media.removeEventListener("change", changed);
-  }, []);
-  useEffect(() => {
-    document.documentElement.style.colorScheme = darkPage ? "dark" : "light";
-    document.querySelector('meta[name="theme-color"]')?.setAttribute("content", darkPage ? "#11171a" : "#f7f9f8");
-  }, [darkPage]);
-  useEffect(() => {
     const page = location.pathname.startsWith("/jobs/") ? "Job details" : location.pathname.startsWith("/companies/") ? "Company profile" :
       NAVIGATION.flatMap(([, links]) => links).find(([path]) => path === location.pathname)?.[1];
     document.title = page ? `${page} · InternRadar` : "InternRadar · Internships and fresher roles";
@@ -372,29 +350,11 @@ export function GlobalPlatform({ LegacyManage, SourceManage, initialSaved }) {
     return () => subscription.unsubscribe();
   }, []);
   useEffect(() => {
-    if (THEMES.has(loadedPreference)) {
-      setTheme(loadedPreference);
-      persist("internradar:theme", loadedPreference);
-    }
-  }, [loadedPreference, session?.user?.id]);
-  useEffect(() => {
     if (!menuOpen) return;
     function escape(event) { if (event.key === "Escape") setMenuOpen(false); }
     window.addEventListener("keydown", escape);
     return () => window.removeEventListener("keydown", escape);
   }, [menuOpen]);
-
-  async function applyTheme(value, sync = false) {
-    setTheme(value);
-    persist("internradar:theme", value);
-    if (!sync || !token) return;
-    try {
-      await api("/api/global/account/preferences", { method: "PATCH", token, body: { theme: value } });
-      accountResource.reload();
-    } catch (error) {
-      setActionError(error.message);
-    }
-  }
 
   function isSaved(id) {
     return [...(account?.saved || []), ...localSaved].some((item) => String(item.id) === String(id));
@@ -447,14 +407,14 @@ export function GlobalPlatform({ LegacyManage, SourceManage, initialSaved }) {
   }
 
   return <PlatformContext.Provider value={{
-    location, navigate, theme, applyTheme, adminToken, setAdminToken, session, authLoading, account,
+    location, navigate, adminToken, setAdminToken, session, authLoading, account,
     accountResource, localSaved, isSaved, toggleSaved, toggleAccountItem, busy, saveHistory, signOut,
   }}>
-    {publicPage ? <PublicSearch companyId={companyId} /> : <div className={`ir-app ${dark ? "ir-dark" : ""}`}>
+    {publicPage ? <PublicSearch companyId={companyId} /> : <div className="ir-app ir-dark">
       <a href="#app-main" className="ir-skip">Skip to content</a>
       <Sidebar open={menuOpen} close={() => setMenuOpen(false)} />
       <div className="ir-workspace">
-        <Header menuOpen={menuOpen} toggleMenu={() => setMenuOpen(!menuOpen)} dark={dark} />
+        <Header menuOpen={menuOpen} toggleMenu={() => setMenuOpen(!menuOpen)} />
         <main id="app-main" className="ir-content" tabIndex={-1}>
           {actionError && <div className="ir-page ir-action-error"><ErrorBox error={actionError} /><button type="button" className="ir-icon-button" aria-label="Dismiss error" onClick={() => setActionError("")}><X size={16} /></button></div>}
           <ActivePage LegacyManage={LegacyManage} SourceManage={SourceManage} />

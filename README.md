@@ -1,8 +1,6 @@
 # InternRadar
 
-InternRadar is a public directory of companies and a search engine for internships, fresher roles, and qualifying graduate programs. Search for a role or open a company to see its verified listings and apply on the employer's site.
-
-[Open InternRadar](https://internradar-uday.chattydecor1.chatgpt.site)
+InternRadar runs on your computer and searches internships and fresher roles from the supplied India company watchlist. Open a company to see its monitoring status, verified openings, and employer application links.
 
 ## Run locally
 
@@ -15,17 +13,17 @@ npm ci
 npm run dev
 ```
 
-Open [http://127.0.0.1:4317](http://127.0.0.1:4317). The local app reads the same live public career data as the hosted site. It needs an internet connection and runs without an account, a database on your computer, or API keys.
+Open [http://127.0.0.1:4317](http://127.0.0.1:4317). Keep the terminal open while browsing. The website listens on your computer’s loopback address. It reads live results from a shared backend over the internet and needs no account or API keys. Closing the terminal stops your local website. The shared monitor continues to run.
 
 ## Company coverage
 
-The public directory and search use the 487 employers in the imported India company watchlist. Both India-based companies and multinationals with an India presence are included. Every connected career feed is scheduled for an hourly check. Employers without a verified, supported feed remain visible with their coverage status. A failed check may retry later, according to the provider's rate limits.
+The public directory and search use the 487 employers in the imported India company watchlist. Both India-based companies and multinationals with an India presence are included. The backend schedules hourly checks of connected career feeds and retries career-feed discovery for the other companies. Employers without a verified, supported feed remain visible with their coverage status. A failed check may retry later, according to the provider's rate limits.
 
 Jobs must have a current verified posting and a job-specific employer application link. The search uses early-career titles and eligibility signals. Confirm the requirements on the employer's listing before applying.
 
 ## Run with your own backend
 
-The public site uses a React frontend, an Express API, and Supabase. The Sites Worker forwards public reads to the API. A Supabase worker checks due boards independently of whether anyone has the website open.
+The local website uses a React frontend and an Express server that reads from the shared Supabase API by default. A Supabase worker checks due boards independently of whether anyone has the website open.
 
 1. Apply the SQL in `supabase/migrations/` in order to a Supabase project. The India watchlist migration loads the supplied names and websites.
 2. Copy `.env.example` to `.env` and set the Supabase URL, publishable key, service role key, and admin token for your backend. Keep the service role key and admin token server-side.

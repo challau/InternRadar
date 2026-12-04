@@ -43,11 +43,12 @@ export function companyMonitoringStatus(sources) {
 }
 
 function publicCompany(company, sources, discoveries, monitoringAvailable) {
-  const discoveryStatus = discoveries.get(String(company.id));
+  const discovery = discoveries.get(String(company.id));
   const status = sources.length
     ? companyMonitoringStatus(sources)
-    : discoveryStatuses[discoveryStatus] || 'discovered';
-  const lastCheckedAt = sources.map(({ last_checked_at }) => last_checked_at).filter(Boolean).sort().at(-1) || null;
+    : discoveryStatuses[discovery?.status] || 'discovered';
+  const sourceChecks = sources.map(({ last_checked_at }) => last_checked_at);
+  const lastCheckedAt = [...sourceChecks, discovery?.checkedAt].filter(Boolean).sort().at(-1) || null;
   const lastSynchronized = sources.map(({ last_successful_at }) => last_successful_at).filter(Boolean).sort().at(-1) || null;
   return {
     ...company,
@@ -68,11 +69,13 @@ async function sourceRows(client, ids) {
 async function latestDiscoveryStatuses(client, ids) {
   const latest = new Map();
   if (!client || !ids.length) return latest;
-  const { data } = requireResult(await client.from('company_discovery_requests').select('company_id,status')
+  const { data } = requireResult(await client.from('company_discovery_requests').select('company_id,status,updated_at,attempts')
     .in('company_id', ids).order('updated_at', { ascending: false }).order('id'), 'Could not load career-source discovery status.');
-  for (const { company_id, status } of data || []) {
+  for (const { company_id, status, updated_at, attempts } of data || []) {
     const key = String(company_id);
-    if (!latest.has(key)) latest.set(key, status);
+    if (latest.has(key)) continue;
+    const completed = attempts > 0 && status !== 'running';
+    latest.set(key, {status, checkedAt: completed ? updated_at : null});
   }
   return latest;
 }

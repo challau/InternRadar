@@ -316,7 +316,13 @@
 .ir-source-list small { display: block; color: var(--ir-muted); font-size: 11px; }
 .ir-source-list strong > a { display: inline-flex; gap: 4px; align-items: center; }
 .ir-source-error { color: var(--ir-danger); overflow-wrap: anywhere; font-size: 12px; }
-.ir-legacy { color-scheme: light; color: #172426; background: #fff; border: 1px solid #e0e6e8; border-radius: 10px; padding: 14px; }
+.ir-legacy { color-scheme: dark; color: var(--ir-text); background: var(--ir-panel); border: 1px solid var(--ir-border); border-radius: 10px; padding: 14px; }
+.ir-app .ir-legacy :is(section, article, form, fieldset, table, .company-row, .source-card, .job-search-empty, .empty-admin, .company-table, .verified-source-row, .company-source-matches) { background: var(--ir-panel); color: var(--ir-text); border-color: var(--ir-border); }
+.ir-app .ir-legacy :is(input, select, textarea, button, .company-table-head, .admin-message, .source-form-note) { color: var(--ir-text); background: var(--ir-surface); border-color: var(--ir-border); }
+.ir-app .ir-legacy :is(h1, h2, h3, strong, label) { color: var(--ir-text); }
+.ir-app .ir-legacy :is(p, small, .eyebrow) { color: var(--ir-muted); }
+.ir-app .ir-legacy .primary-button { color: var(--ir-primary-text); background: var(--ir-accent); }
+.ir-app .ir-legacy :is(.error-panel, .source-error) { color: var(--ir-danger); background: var(--ir-danger-bg); }
 .ir-legacy .verified-source-manager { margin: 0 auto; }
 .ir-legacy .job-search-empty { padding: 18px; }
 

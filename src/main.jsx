@@ -881,7 +881,7 @@ function VerifiedSourceManager({ token, setToken }) {
     provider: "greenhouse",
     boardId: "",
     careerUrl: "",
-    pollIntervalMinutes: 180,
+    pollIntervalMinutes: 60,
   });
   const [loading, setLoading] = useState(false);
   const [busy, setBusy] = useState("");
@@ -954,7 +954,7 @@ function VerifiedSourceManager({ token, setToken }) {
         method: "POST",
         body: JSON.stringify({ ...form, companyId: selectedCompany.id }),
       });
-      setMessage(`Source verified. ${result.result.active} qualifying listings found; monitoring is enabled and will check every 3 hours.`);
+      setMessage(`Source verified. ${result.result.active} qualifying listings found; monitoring is enabled and will check every hour.`);
       setForm({ ...form, boardId: "", careerUrl: "" });
       setSelectedCompany(null);
       setCompanyQuery("");
@@ -1091,12 +1091,12 @@ function VerifiedSourceManager({ token, setToken }) {
         </label>
         <label>
           Poll interval
-          <input value="Every 3 hours" readOnly />
+          <input value="Every hour" readOnly />
         </label>
         <button className="primary-button source-add-button" disabled={busy === "add"}>
           {busy === "add" ? "Testing source…" : "Verify and enable monitoring"} <ArrowRight size={15} />
         </button>
-        <p className="source-form-note">Verified sources are checked every 3 hours. You can pause monitoring at any time.</p>
+        <p className="source-form-note">Verified sources are checked every hour. You can pause monitoring at any time.</p>
       </form>
       {loading ? (
         <div className="source-status-list"><div className="source-status-skeleton" /><div className="source-status-skeleton" /></div>

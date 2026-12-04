@@ -1,7 +1,7 @@
 import {runCompanyDiscovery} from './company-discovery.js';
 import {runDueSourceSync} from './verified-monitor.js';
 
-export async function runHostedMonitorCycle(client) {
+export async function runHostedMonitorCycle(client, {fetchPage} = {}) {
   const currentTime = new Date().toISOString();
   const [settings, deadlines] = await Promise.all([
     client.from('global_monitor_settings').select('enabled').eq('id', true).single(),
@@ -16,7 +16,7 @@ export async function runHostedMonitorCycle(client) {
 
   const [sources, discovery] = await Promise.allSettled([
     syncDueSources(client),
-    runCompanyDiscovery(client, {bulkLimit:12, signal:AbortSignal.timeout(50_000)})
+    runCompanyDiscovery(client, {fetchPage, bulkLimit:12, signal:AbortSignal.timeout(50_000)})
   ]);
   if (sources.status === 'rejected') throw sources.reason;
   if (discovery.status === 'rejected') throw discovery.reason;

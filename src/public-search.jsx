@@ -77,7 +77,7 @@ function CompanyDirectory({ resource, onPage }) {
     <div className="public-results-heading">
       <div>
         <h2 id="public-results-title" tabIndex={-1}>Company directory</h2>
-        <p>Choose a company to see its internships and fresher roles.</p>
+        <p>Hourly checks look for career feeds and new openings.</p>
       </div>
       {data && <span className="public-total" role="status">{data.total.toLocaleString()} companies</span>}
     </div>
@@ -188,7 +188,7 @@ export function PublicSearch({ companyId }) {
     heading?.scrollIntoView({ block: "start" });
   }
 
-  return <div className="ir-public">
+  return <div className="ir-public ir-dark">
     <a className="ir-skip" href="#app-main">Skip to content</a>
     <header className="public-header">
       <div className="public-wrap public-header-content">
@@ -208,7 +208,7 @@ export function PublicSearch({ companyId }) {
             {profile.data && <MonitoringStatus status={profile.data.status} />}
             <CheckTime value={profile.data?.lastCheckedAt || profile.data?.lastSynchronized} label={profile.data?.lastCheckedAt ? "Checked" : "Last successful check"} />
             {companyWebsite && <a href={companyWebsite} target="_blank" rel="noopener noreferrer">{careerPage ? "Careers site" : "Company website"}</a>}
-          </div> : <p>Find open roles from company career sites and apply directly with the employer.</p>}
+          </div> : <p>Search the India company watchlist and apply directly with the employer.</p>}
           <form className="public-search" role="search" onSubmit={(event) => { event.preventDefault(); submit(draft.trim()); }}>
             <Search size={21} aria-hidden="true" />
             <label htmlFor="public-role-search" className="ir-sr-only">Search internships and fresher roles</label>

@@ -84,20 +84,18 @@ export function AccountJobs({ kind }) {
 }
 
 function PreferenceForm({ account }) {
-  const { session, applyTheme, theme, accountResource } = usePlatform();
+  const { session, accountResource } = usePlatform();
   const [state, setState] = useState({ busy: false, error: "", message: "" });
   const preferences = account?.preferences || {};
   async function save(event) {
     event.preventDefault();
     const fields = new FormData(event.currentTarget);
     const graduation = fields.get("graduation_year");
-    const nextTheme = fields.get("theme");
     setState({ busy: true, error: "", message: "" });
     try {
       await api("/api/global/account/preferences", { method: "PATCH", token: session.access_token, body: {
-        theme: nextTheme, graduation_year: graduation ? Number(graduation) : null,
+        graduation_year: graduation ? Number(graduation) : null,
       } });
-      applyTheme(nextTheme);
       accountResource.reload();
       setState({ busy: false, error: "", message: "Preferences saved." });
     } catch (cause) {
@@ -109,7 +107,6 @@ function PreferenceForm({ account }) {
     <ErrorBox error={state.error} />
     {state.message && <p role="status" className="ir-success-message">{state.message}</p>}
     <form className="ir-form-grid" onSubmit={save}>
-      <label>Theme<select name="theme" defaultValue={preferences.theme || theme}><option value="system">System</option><option value="dark">Dark</option><option value="light">Light</option></select></label>
       <label>Graduation year<input name="graduation_year" type="number" min="2020" max="2100" step="1" placeholder="Optional" defaultValue={preferences.graduation_year || ""} /></label>
       <div className="ir-form-submit"><button className="ir-button ir-button-primary" disabled={state.busy}>{state.busy && <LoadingIcon />} Save preferences</button></div>
     </form>

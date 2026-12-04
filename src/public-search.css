@@ -1,14 +1,14 @@
 .ir-public {
-  --public-bg: #f7f9f8;
-  --public-panel: #fff;
-  --public-text: #172d26;
-  --public-muted: #50645c;
-  --public-line: #dbe6e0;
-  --public-green: #136951;
-  --public-green-deep: #0c533e;
-  --public-green-soft: #e4f2eb;
+  --public-bg: #101615;
+  --public-panel: #18201e;
+  --public-text: #eff6f2;
+  --public-muted: #a8bbb2;
+  --public-line: #304039;
+  --public-green: #85dfb5;
+  --public-green-deep: #b2f1d2;
+  --public-green-soft: #233d31;
   min-height: 100vh;
-  color-scheme: light;
+  color-scheme: dark;
   background: var(--public-bg);
   color: var(--public-text);
   font-family: "DM Sans", system-ui, sans-serif;
@@ -23,12 +23,12 @@
 .public-header { background: var(--public-panel); border-bottom: 1px solid var(--public-line); }
 .public-header-content { display: flex; align-items: center; justify-content: space-between; min-height: 68px; gap: 14px; }
 .public-brand { display: inline-flex; align-items: center; gap: 10px; font: 800 1.1875rem "Manrope", system-ui, sans-serif; letter-spacing: -.045em; }
-.public-brand > span { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 10px; color: #fff; background: var(--public-green); }
+.public-brand > span { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 10px; color: #10231a; background: var(--public-green); }
 .public-header nav { display: flex; align-items: center; gap: 4px; }
 .public-header nav a { padding: 8px 13px; border-radius: 8px; color: var(--public-muted); font-size: .9375rem; font-weight: 650; white-space: nowrap; }
 .public-header nav a:hover, .public-header nav a[aria-current] { color: var(--public-green-deep); background: var(--public-green-soft); }
 
-.public-hero { background: linear-gradient(115deg, #edf7f1 0%, #e3f1e9 72%, #dceee5 100%); border-bottom: 1px solid #d5e6dc; }
+.public-hero { background: linear-gradient(115deg, #182a22 0%, #17251f 72%, #14201c 100%); border-bottom: 1px solid var(--public-line); }
 .public-hero-content { padding-block: clamp(37px, 6.7vw, 78px); }
 .public-hero h1 { max-width: 24ch; font: 800 clamp(2.15rem, 5.15vw, 3.75rem)/1.08 "Manrope", system-ui, sans-serif; letter-spacing: -.065em; overflow-wrap: anywhere; }
 .public-hero p { margin-top: 15px; color: var(--public-muted); font-size: clamp(1rem, 2vw, 1.125rem); }
@@ -36,18 +36,18 @@
 .public-profile-meta > span { display: inline-flex; align-items: center; gap: 6px; }
 .public-profile-meta a { color: var(--public-green-deep); font-weight: 700; text-decoration: underline; text-underline-offset: 3px; }
 
-.public-search { display: flex; align-items: center; gap: 12px; max-width: 700px; min-height: 62px; margin-top: 25px; padding: 6px 6px 6px 16px; border: 1px solid #bbd2c4; border-radius: 12px; background: var(--public-panel); box-shadow: 0 3px 13px #1646340d; color: var(--public-muted); }
-.public-search:focus-within { border-color: var(--public-green); box-shadow: 0 0 0 3px #13695126; }
+.public-search { display: flex; align-items: center; gap: 12px; max-width: 700px; min-height: 62px; margin-top: 25px; padding: 6px 6px 6px 16px; border: 1px solid #506a5d; border-radius: 12px; background: var(--public-panel); box-shadow: 0 3px 13px #0003; color: var(--public-muted); }
+.public-search:focus-within { border-color: var(--public-green); box-shadow: 0 0 0 3px #85dfb52b; }
 .public-search input { flex: 1; min-width: 0; min-height: 42px; padding: 0; border: 0; outline: none; background: transparent; color: var(--public-text); font: inherit; }
 .public-search input:focus-visible { outline: none; }
-.public-search input::placeholder { color: #556b61; opacity: 1; }
+.public-search input::placeholder { color: #a5b5ad; opacity: 1; }
 .public-search input::-webkit-search-cancel-button { display: none; }
 .public-clear { display: grid; flex: 0 0 auto; place-items: center; width: 34px; height: 36px; padding: 0; border-radius: 7px; }
 .public-clear:hover { background: var(--public-green-soft); color: var(--public-green-deep); }
 .public-primary, .public-secondary { display: inline-flex; justify-content: center; align-items: center; min-height: 44px; padding: 8px 17px; border: 1px solid transparent; border-radius: 8px; font-size: .9375rem; font-weight: 750; white-space: nowrap; }
-.public-primary { background: var(--public-green); color: #fff; }
+.public-primary { background: var(--public-green); color: #10231a; }
 .public-primary:hover { background: var(--public-green-deep); }
-.public-secondary { border-color: #cadad1; color: var(--public-green-deep); background: var(--public-panel); }
+.public-secondary { border-color: #465e53; color: var(--public-green-deep); background: var(--public-panel); }
 .public-secondary:hover:enabled { border-color: var(--public-green); background: var(--public-green-soft); }
 
 .public-body { padding-block: 34px 52px; }
@@ -67,7 +67,7 @@
 .public-company-status { display: flex; flex-wrap: wrap; gap: 5px 12px; align-items: center; font-size: .875rem; }
 .public-monitor-status { color: var(--public-muted); font-weight: 650; }
 .public-monitor-status[data-status="active_monitoring"] { color: var(--public-green-deep); }
-.public-monitor-status:is([data-status="sync_failed"], [data-status="discovery_failed"]) { color: #9a422b; }
+.public-monitor-status:is([data-status="sync_failed"], [data-status="discovery_failed"]) { color: #ffb79b; }
 .public-check-time { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 4px; color: var(--public-muted); }
 
 .public-role-card { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 15px; align-items: start; padding: 18px; }
@@ -81,7 +81,7 @@
 .public-empty, .public-error { padding: 19px; border: 1px solid var(--public-line); border-radius: 11px; color: var(--public-muted); background: var(--public-panel); }
 .public-empty h3 { font-size: 1rem; }
 .public-empty p { margin-top: 4px; }
-.public-error { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; color: #813a29; border-color: #ecd3ca; background: #fffaf8; }
+.public-error { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; color: #ffc4af; border-color: #765042; background: #30231f; }
 .public-error button { margin-left: auto; }
 .public-pagination { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-top: 18px; color: var(--public-muted); font-size: .9375rem; }
 .public-pagination > div { display: flex; gap: 8px; }
