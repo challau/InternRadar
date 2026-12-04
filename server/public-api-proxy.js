@@ -20,7 +20,7 @@ export async function forwardPublicApi(request, origin = SUPABASE_PUBLIC_API_ORI
       method:request.method,
       headers:{Accept:'application/json'},
       redirect:'manual',
-      signal:AbortSignal.timeout(12_000)
+      signal:AbortSignal.any([request.signal, AbortSignal.timeout(30_000)])
     });
     if (upstream.headers.get('Content-Type')?.includes('application/json')) {
       return new Response(upstream.body, {
