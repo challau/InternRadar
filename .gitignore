@@ -6,3 +6,9 @@ dist/
 .cache/
 .openai/sites.local.json
 *.log
+.radar/
+.venv/
+__pycache__/
+.pytest_cache/
+.next/
+*.tsbuildinfo

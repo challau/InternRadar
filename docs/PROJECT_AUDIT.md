@@ -9,3 +9,7 @@ server/ats-connectors.js validates provider hosts, official application links an
 Supabase migrations define companies, company_sources, jobs, monitoring_logs, global settings, discovery requests, favorites, saved/applied jobs, notifications, and user preferences. RLS and later triggers restrict shared monitoring to the India watchlist. The scheduled Edge worker uses pg_cron, leases and SQL reconciliation. Neither Redis nor APScheduler was configured. The old polling defaults and watchlist scope differ from the new brief. Development-mode Express management could be reached without an admin token. Browser polling alone could not demonstrate scheduler health.
 
 The rebuild retains the validated Node adapters, original SQL history, and legacy entry point. Its local PostgreSQL schema, FastAPI services and independent scheduler can be tested without altering the existing hosted database or its running hourly schedule.
+
+## Implemented changes
+
+The new default entry point is the Next.js/FastAPI workspace. The legacy collector remains callable through npm run legacy. The rebuild uses the existing global employer metadata, the original India CSV, and previously identified public boards. It isolates its schema from the existing hosted API, reuses provider parsing and validates role eligibility before storage. All ten requested views use the rebuilt API. There is no separate web-only copy of dashboard counts. The Node adapter suite, PostgreSQL API/worker regression suite and production-browser workflow cover separate failure boundaries.

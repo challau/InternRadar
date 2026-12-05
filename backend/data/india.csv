@@ -1,0 +1,488 @@
+name,type,category,website,careers_url,verified
+TCS,Indian,IT Services,https://tcs.com,,False
+Infosys,Indian,IT Services,https://infosys.com,,False
+Wipro,Indian,IT Services,https://wipro.com,,False
+HCLTech,Indian,IT Services,https://hcltech.com,,False
+Tech Mahindra,Indian,IT Services,https://techmahindra.com,,False
+LTIMindtree,Indian,IT Services,https://ltimindtree.com,,False
+Mphasis,Indian,IT Services,https://mphasis.com,,False
+Persistent Systems,Indian,IT Services,https://persistent.com,,False
+Coforge,Indian,IT Services,https://coforge.com,,False
+L&T Technology Services,Indian,IT Services,https://ltts.com,,False
+Tata Elxsi,Indian,IT Services,https://tataelxsi.com,,False
+KPIT,Indian,IT Services,https://kpit.com,,False
+Cyient,Indian,IT Services,https://cyient.com,,False
+Zensar,Indian,IT Services,https://zensar.com,,False
+Sonata Software,Indian,IT Services,https://sonata-software.com,,False
+Birlasoft,Indian,IT Services,https://birlasoft.com,,False
+Happiest Minds,Indian,IT Services,https://happiestminds.com,,False
+Hexaware,Indian,IT Services,https://hexaware.com,,False
+Newgen Software,Indian,IT Services,https://newgensoft.com,,False
+Intellect Design Arena,Indian,IT Services,https://intellectdesign.com,,False
+Nagarro,Indian,IT Services,https://nagarro.com,,False
+Mastek,Indian,IT Services,https://mastek.com,,False
+Infogain,Indian,IT Services,https://infogain.com,,False
+GlobalLogic,Indian,IT Services,https://globallogic.com,,False
+Quess Corp,Indian,IT Services,https://quesscorp.com,,False
+Sasken,Indian,IT Services,https://sasken.com,,False
+Datamatics,Indian,IT Services,https://datamatics.com,,False
+R Systems,Indian,IT Services,https://rsystems.com,,False
+ThoughtWorks,Indian,IT Services,https://thoughtworks.com,,False
+Publicis Sapient,Indian,IT Services,https://publicissapient.com,,False
+Zoho,Indian,SaaS & Software,https://zoho.com,,False
+Freshworks,Indian,SaaS & Software,https://freshworks.com,,False
+Postman,Indian,SaaS & Software,https://postman.com,,False
+BrowserStack,Indian,SaaS & Software,https://browserstack.com,,False
+Chargebee,Indian,SaaS & Software,https://chargebee.com,,False
+Druva,Indian,SaaS & Software,https://druva.com,,False
+Icertis,Indian,SaaS & Software,https://icertis.com,,False
+MoEngage,Indian,SaaS & Software,https://moengage.com,,False
+CleverTap,Indian,SaaS & Software,https://clevertap.com,,False
+WebEngage,Indian,SaaS & Software,https://webengage.com,,False
+Whatfix,Indian,SaaS & Software,https://whatfix.com,,False
+Hasura,Indian,SaaS & Software,https://hasura.io,,False
+Innovaccer,Indian,SaaS & Software,https://innovaccer.com,,False
+HighRadius,Indian,SaaS & Software,https://highradius.com,,False
+Zenoti,Indian,SaaS & Software,https://zenoti.com,,False
+Darwinbox,Indian,SaaS & Software,https://darwinbox.com,,False
+Keka,Indian,SaaS & Software,https://keka.com,,False
+greytHR,Indian,SaaS & Software,https://greythr.com,,False
+LeadSquared,Indian,SaaS & Software,https://leadsquared.com,,False
+Exotel,Indian,SaaS & Software,https://exotel.com,,False
+Gupshup,Indian,SaaS & Software,https://gupshup.io,,False
+Yellow.ai,Indian,SaaS & Software,https://yellow.ai,,False
+Haptik,Indian,SaaS & Software,https://haptik.ai,,False
+Uniphore,Indian,SaaS & Software,https://uniphore.com,,False
+Observe.AI,Indian,SaaS & Software,https://observe.ai,,False
+Mindtickle,Indian,SaaS & Software,https://mindtickle.com,,False
+Capillary Technologies,Indian,SaaS & Software,https://capillarytech.com,,False
+Wingify,Indian,SaaS & Software,https://wingify.com,,False
+Kissflow,Indian,SaaS & Software,https://kissflow.com,,False
+Appsmith,Indian,SaaS & Software,https://appsmith.com,,False
+ToolJet,Indian,SaaS & Software,https://tooljet.com,,False
+SigNoz,Indian,SaaS & Software,https://signoz.io,,False
+DevRev,Indian,SaaS & Software,https://devrev.ai,,False
+Fractal,Indian,SaaS & Software,https://fractal.ai,,False
+Tredence,Indian,SaaS & Software,https://tredence.com,,False
+Mu Sigma,Indian,SaaS & Software,https://mu-sigma.com,,False
+LatentView,Indian,SaaS & Software,https://latentview.com,,False
+Tiger Analytics,Indian,SaaS & Software,https://tigeranalytics.com,,False
+Sigmoid,Indian,SaaS & Software,https://sigmoid.com,,False
+Amagi,Indian,SaaS & Software,https://amagi.com,,False
+Rocketlane,Indian,SaaS & Software,https://rocketlane.com,,False
+SuperOps,Indian,SaaS & Software,https://superops.com,,False
+Sprinto,Indian,SaaS & Software,https://sprinto.com,,False
+Atomicwork,Indian,SaaS & Software,https://atomicwork.com,,False
+HackerEarth,Indian,SaaS & Software,https://hackerearth.com,,False
+Sarvam AI,Indian,AI & DeepTech,https://sarvam.ai,,False
+Krutrim,Indian,AI & DeepTech,https://olakrutrim.com,,False
+Qure.ai,Indian,AI & DeepTech,https://qure.ai,,False
+SigTuple,Indian,AI & DeepTech,https://sigtuple.com,,False
+Niramai,Indian,AI & DeepTech,https://niramai.com,,False
+Mad Street Den,Indian,AI & DeepTech,https://madstreetden.com,,False
+Gnani.ai,Indian,AI & DeepTech,https://gnani.ai,,False
+Skyroot Aerospace,Indian,AI & DeepTech,https://skyroot.in,,False
+Agnikul Cosmos,Indian,AI & DeepTech,https://agnikul.in,,False
+Pixxel,Indian,AI & DeepTech,https://pixxel.space,,False
+GalaxEye,Indian,AI & DeepTech,https://galaxeye.space,,False
+ideaForge,Indian,AI & DeepTech,https://ideaforgetech.com,,False
+Detect Technologies,Indian,AI & DeepTech,https://detecttechnologies.com,,False
+GreyOrange,Indian,AI & DeepTech,https://greyorange.com,,False
+Addverb,Indian,AI & DeepTech,https://addverb.com,,False
+Razorpay,Indian,Fintech,https://razorpay.com,,False
+PhonePe,Indian,Fintech,https://phonepe.com,,False
+Paytm,Indian,Fintech,https://paytm.com,,False
+CRED,Indian,Fintech,https://cred.club,,False
+Groww,Indian,Fintech,https://groww.in,,False
+Zerodha,Indian,Fintech,https://zerodha.com,,False
+Upstox,Indian,Fintech,https://upstox.com,,False
+Angel One,Indian,Fintech,https://angelone.in,,False
+Pine Labs,Indian,Fintech,https://pinelabs.com,,False
+BharatPe,Indian,Fintech,https://bharatpe.com,,False
+Cashfree,Indian,Fintech,https://cashfree.com,,False
+PayU,Indian,Fintech,https://payu.in,,False
+Juspay,Indian,Fintech,https://juspay.in,,False
+Setu,Indian,Fintech,https://setu.co,,False
+M2P Fintech,Indian,Fintech,https://m2pfintech.com,,False
+Zeta,Indian,Fintech,https://zeta.tech,,False
+slice,Indian,Fintech,https://sliceit.com,,False
+Jupiter,Indian,Fintech,https://jupiter.money,,False
+Fi Money,Indian,Fintech,https://fi.money,,False
+Navi,Indian,Fintech,https://navi.com,,False
+KreditBee,Indian,Fintech,https://kreditbee.in,,False
+Lendingkart,Indian,Fintech,https://lendingkart.com,,False
+MobiKwik,Indian,Fintech,https://mobikwik.com,,False
+Policybazaar,Indian,Fintech,https://policybazaar.com,,False
+Acko,Indian,Fintech,https://acko.com,,False
+Digit Insurance,Indian,Fintech,https://godigit.com,,False
+smallcase,Indian,Fintech,https://smallcase.com,,False
+INDmoney,Indian,Fintech,https://indmoney.com,,False
+CoinDCX,Indian,Fintech,https://coindcx.com,,False
+CoinSwitch,Indian,Fintech,https://coinswitch.co,,False
+Perfios,Indian,Fintech,https://perfios.com,,False
+Signzy,Indian,Fintech,https://signzy.com,,False
+OneCard,Indian,Fintech,https://getonecard.app,,False
+Flipkart,Indian,E-commerce & Consumer,https://flipkart.com,,False
+Myntra,Indian,E-commerce & Consumer,https://myntra.com,,False
+Meesho,Indian,E-commerce & Consumer,https://meesho.com,,False
+Swiggy,Indian,E-commerce & Consumer,https://swiggy.com,,False
+Eternal (Zomato),Indian,E-commerce & Consumer,https://eternal.com,,False
+Zepto,Indian,E-commerce & Consumer,https://zeptonow.com,,False
+BigBasket,Indian,E-commerce & Consumer,https://bigbasket.com,,False
+Nykaa,Indian,E-commerce & Consumer,https://nykaa.com,,False
+AJIO,Indian,E-commerce & Consumer,https://ajio.com,,False
+Snapdeal,Indian,E-commerce & Consumer,https://snapdeal.com,,False
+FirstCry,Indian,E-commerce & Consumer,https://firstcry.com,,False
+Lenskart,Indian,E-commerce & Consumer,https://lenskart.com,,False
+Purplle,Indian,E-commerce & Consumer,https://purplle.com,,False
+Urban Company,Indian,E-commerce & Consumer,https://urbancompany.com,,False
+NoBroker,Indian,E-commerce & Consumer,https://nobroker.in,,False
+Housing.com,Indian,E-commerce & Consumer,https://housing.com,,False
+MakeMyTrip,Indian,E-commerce & Consumer,https://makemytrip.com,,False
+ixigo,Indian,E-commerce & Consumer,https://ixigo.com,,False
+Cleartrip,Indian,E-commerce & Consumer,https://cleartrip.com,,False
+EaseMyTrip,Indian,E-commerce & Consumer,https://easemytrip.com,,False
+OYO,Indian,E-commerce & Consumer,https://oyorooms.com,,False
+redBus,Indian,E-commerce & Consumer,https://redbus.in,,False
+BookMyShow,Indian,E-commerce & Consumer,https://bookmyshow.com,,False
+Info Edge (Naukri),Indian,E-commerce & Consumer,https://infoedge.in,,False
+IndiaMART,Indian,E-commerce & Consumer,https://indiamart.com,,False
+Udaan,Indian,E-commerce & Consumer,https://udaan.com,,False
+OfBusiness,Indian,E-commerce & Consumer,https://ofbusiness.com,,False
+Zetwerk,Indian,E-commerce & Consumer,https://zetwerk.com,,False
+Moglix,Indian,E-commerce & Consumer,https://moglix.com,,False
+Licious,Indian,E-commerce & Consumer,https://licious.in,,False
+Cars24,Indian,E-commerce & Consumer,https://cars24.com,,False
+Spinny,Indian,E-commerce & Consumer,https://spinny.com,,False
+CarDekho,Indian,E-commerce & Consumer,https://cardekho.com,,False
+Pepperfry,Indian,E-commerce & Consumer,https://pepperfry.com,,False
+boAt,Indian,E-commerce & Consumer,https://boat-lifestyle.com,,False
+Mamaearth (Honasa),Indian,E-commerce & Consumer,https://honasa.in,,False
+Ola,Indian,Mobility & Logistics,https://olacabs.com,,False
+Ola Electric,Indian,Mobility & Logistics,https://olaelectric.com,,False
+Ather Energy,Indian,Mobility & Logistics,https://atherenergy.com,,False
+Rapido,Indian,Mobility & Logistics,https://rapido.bike,,False
+Namma Yatri,Indian,Mobility & Logistics,https://nammayatri.in,,False
+Delhivery,Indian,Mobility & Logistics,https://delhivery.com,,False
+Shadowfax,Indian,Mobility & Logistics,https://shadowfax.in,,False
+Xpressbees,Indian,Mobility & Logistics,https://xpressbees.com,,False
+Ecom Express,Indian,Mobility & Logistics,https://ecomexpress.in,,False
+Porter,Indian,Mobility & Logistics,https://porter.in,,False
+BlackBuck,Indian,Mobility & Logistics,https://blackbuck.com,,False
+Shiprocket,Indian,Mobility & Logistics,https://shiprocket.in,,False
+Locus,Indian,Mobility & Logistics,https://locus.sh,,False
+FarEye,Indian,Mobility & Logistics,https://fareye.com,,False
+Yulu,Indian,Mobility & Logistics,https://yulu.bike,,False
+Ultraviolette,Indian,Mobility & Logistics,https://ultraviolette.com,,False
+PhysicsWallah,Indian,"EdTech, Media & Gaming",https://pw.live,,False
+Unacademy,Indian,"EdTech, Media & Gaming",https://unacademy.com,,False
+upGrad,Indian,"EdTech, Media & Gaming",https://upgrad.com,,False
+Scaler,Indian,"EdTech, Media & Gaming",https://scaler.com,,False
+GeeksforGeeks,Indian,"EdTech, Media & Gaming",https://geeksforgeeks.org,,False
+Coding Ninjas,Indian,"EdTech, Media & Gaming",https://codingninjas.com,,False
+Newton School,Indian,"EdTech, Media & Gaming",https://newtonschool.co,,False
+Simplilearn,Indian,"EdTech, Media & Gaming",https://simplilearn.com,,False
+Great Learning,Indian,"EdTech, Media & Gaming",https://mygreatlearning.com,,False
+Vedantu,Indian,"EdTech, Media & Gaming",https://vedantu.com,,False
+Eruditus,Indian,"EdTech, Media & Gaming",https://eruditus.com,,False
+LeapScholar,Indian,"EdTech, Media & Gaming",https://leapscholar.com,,False
+Internshala,Indian,"EdTech, Media & Gaming",https://internshala.com,,False
+Unstop,Indian,"EdTech, Media & Gaming",https://unstop.com,,False
+ShareChat,Indian,"EdTech, Media & Gaming",https://sharechat.com,,False
+Dailyhunt,Indian,"EdTech, Media & Gaming",https://dailyhunt.in,,False
+InMobi,Indian,"EdTech, Media & Gaming",https://inmobi.com,,False
+Glance,Indian,"EdTech, Media & Gaming",https://glance.com,,False
+JioStar,Indian,"EdTech, Media & Gaming",https://jiostar.com,,False
+Zee Entertainment,Indian,"EdTech, Media & Gaming",https://zee.com,,False
+Pocket FM,Indian,"EdTech, Media & Gaming",https://pocketfm.com,,False
+Kuku FM,Indian,"EdTech, Media & Gaming",https://kukufm.com,,False
+Dream11,Indian,"EdTech, Media & Gaming",https://dream11.com,,False
+Games24x7,Indian,"EdTech, Media & Gaming",https://games24x7.com,,False
+MPL,Indian,"EdTech, Media & Gaming",https://mpl.live,,False
+Nazara,Indian,"EdTech, Media & Gaming",https://nazara.com,,False
+Practo,Indian,HealthTech & AgriTech,https://practo.com,,False
+PharmEasy,Indian,HealthTech & AgriTech,https://pharmeasy.in,,False
+Tata 1mg,Indian,HealthTech & AgriTech,https://1mg.com,,False
+Apollo 24|7,Indian,HealthTech & AgriTech,https://apollo247.com,,False
+Cult.fit,Indian,HealthTech & AgriTech,https://cult.fit,,False
+HealthifyMe,Indian,HealthTech & AgriTech,https://healthifyme.com,,False
+MediBuddy,Indian,HealthTech & AgriTech,https://medibuddy.in,,False
+Pristyn Care,Indian,HealthTech & AgriTech,https://pristyncare.com,,False
+DeHaat,Indian,HealthTech & AgriTech,https://agrevolution.in,,False
+Ninjacart,Indian,HealthTech & AgriTech,https://ninjacart.com,,False
+CropIn,Indian,HealthTech & AgriTech,https://cropin.com,,False
+AgroStar,Indian,HealthTech & AgriTech,https://agrostar.in,,False
+Reliance Industries,Indian,"Telecom, Conglomerates & Manufacturing",https://ril.com,,False
+Jio,Indian,"Telecom, Conglomerates & Manufacturing",https://jio.com,,False
+Airtel,Indian,"Telecom, Conglomerates & Manufacturing",https://airtel.in,,False
+Vodafone Idea,Indian,"Telecom, Conglomerates & Manufacturing",https://myvi.in,,False
+Tata Communications,Indian,"Telecom, Conglomerates & Manufacturing",https://tatacommunications.com,,False
+Tata Motors,Indian,"Telecom, Conglomerates & Manufacturing",https://tatamotors.com,,False
+Tata Steel,Indian,"Telecom, Conglomerates & Manufacturing",https://tatasteel.com,,False
+Tata Power,Indian,"Telecom, Conglomerates & Manufacturing",https://tatapower.com,,False
+Tata Digital,Indian,"Telecom, Conglomerates & Manufacturing",https://tatadigital.com,,False
+Titan,Indian,"Telecom, Conglomerates & Manufacturing",https://titancompany.in,,False
+Larsen & Toubro,Indian,"Telecom, Conglomerates & Manufacturing",https://larsentoubro.com,,False
+Mahindra,Indian,"Telecom, Conglomerates & Manufacturing",https://mahindra.com,,False
+Maruti Suzuki,Indian,"Telecom, Conglomerates & Manufacturing",https://marutisuzuki.com,,False
+Hero MotoCorp,Indian,"Telecom, Conglomerates & Manufacturing",https://heromotocorp.com,,False
+Bajaj Auto,Indian,"Telecom, Conglomerates & Manufacturing",https://bajajauto.com,,False
+TVS Motor,Indian,"Telecom, Conglomerates & Manufacturing",https://tvsmotor.com,,False
+Ashok Leyland,Indian,"Telecom, Conglomerates & Manufacturing",https://ashokleyland.com,,False
+Adani Group,Indian,"Telecom, Conglomerates & Manufacturing",https://adani.com,,False
+Aditya Birla Group,Indian,"Telecom, Conglomerates & Manufacturing",https://adityabirla.com,,False
+JSW,Indian,"Telecom, Conglomerates & Manufacturing",https://jsw.in,,False
+Vedanta,Indian,"Telecom, Conglomerates & Manufacturing",https://vedantalimited.com,,False
+Hindalco,Indian,"Telecom, Conglomerates & Manufacturing",https://hindalco.com,,False
+Godrej,Indian,"Telecom, Conglomerates & Manufacturing",https://godrej.com,,False
+ITC,Indian,"Telecom, Conglomerates & Manufacturing",https://itcportal.com,,False
+Asian Paints,Indian,"Telecom, Conglomerates & Manufacturing",https://asianpaints.com,,False
+Havells,Indian,"Telecom, Conglomerates & Manufacturing",https://havells.com,,False
+Siemens India,Indian,"Telecom, Conglomerates & Manufacturing",https://siemens.co.in,,False
+Bosch India,Indian,"Telecom, Conglomerates & Manufacturing",https://bosch.in,,False
+Sterlite Technologies,Indian,"Telecom, Conglomerates & Manufacturing",https://stl.tech,,False
+HFCL,Indian,"Telecom, Conglomerates & Manufacturing",https://hfcl.com,,False
+Tejas Networks,Indian,"Telecom, Conglomerates & Manufacturing",https://tejasnetworks.com,,False
+Dixon,Indian,"Telecom, Conglomerates & Manufacturing",https://dixoninfo.com,,False
+Sun Pharma,Indian,Pharma & FMCG,https://sunpharma.com,,False
+Dr. Reddy's,Indian,Pharma & FMCG,https://drreddys.com,,False
+Cipla,Indian,Pharma & FMCG,https://cipla.com,,False
+Biocon,Indian,Pharma & FMCG,https://biocon.com,,False
+Lupin,Indian,Pharma & FMCG,https://lupin.com,,False
+Aurobindo Pharma,Indian,Pharma & FMCG,https://aurobindo.com,,False
+Zydus,Indian,Pharma & FMCG,https://zyduslife.com,,False
+Dabur,Indian,Pharma & FMCG,https://dabur.com,,False
+Marico,Indian,Pharma & FMCG,https://marico.com,,False
+Britannia,Indian,Pharma & FMCG,https://britannia.co.in,,False
+Amul,Indian,Pharma & FMCG,https://amul.com,,False
+HDFC Bank,Indian,Banking & Finance,https://hdfcbank.com,,False
+ICICI Bank,Indian,Banking & Finance,https://icicibank.com,,False
+State Bank of India,Indian,Banking & Finance,https://sbi.co.in,,False
+Axis Bank,Indian,Banking & Finance,https://axisbank.com,,False
+Kotak Mahindra Bank,Indian,Banking & Finance,https://kotak.com,,False
+IndusInd Bank,Indian,Banking & Finance,https://indusind.com,,False
+Yes Bank,Indian,Banking & Finance,https://yesbank.in,,False
+IDFC FIRST Bank,Indian,Banking & Finance,https://idfcfirstbank.com,,False
+Federal Bank,Indian,Banking & Finance,https://federalbank.co.in,,False
+Bajaj Finserv,Indian,Banking & Finance,https://bajajfinserv.in,,False
+NSE,Indian,Banking & Finance,https://nseindia.com,,False
+BSE,Indian,Banking & Finance,https://bseindia.com,,False
+NPCI,Indian,Banking & Finance,https://npci.org.in,,False
+CRISIL,Indian,Banking & Finance,https://crisil.com,,False
+ISRO,Indian,PSU & Government,https://isro.gov.in,,False
+DRDO,Indian,PSU & Government,https://drdo.gov.in,,False
+BARC,Indian,PSU & Government,https://barc.gov.in,,False
+C-DAC,Indian,PSU & Government,https://cdac.in,,False
+NIC,Indian,PSU & Government,https://nic.in,,False
+RBI,Indian,PSU & Government,https://rbi.org.in,,False
+HAL,Indian,PSU & Government,https://hal-india.co.in,,False
+BEL,Indian,PSU & Government,https://bel-india.in,,False
+BHEL,Indian,PSU & Government,https://bhel.com,,False
+ONGC,Indian,PSU & Government,https://ongcindia.com,,False
+IOCL,Indian,PSU & Government,https://iocl.com,,False
+BPCL,Indian,PSU & Government,https://bharatpetroleum.in,,False
+HPCL,Indian,PSU & Government,https://hindustanpetroleum.com,,False
+NTPC,Indian,PSU & Government,https://ntpc.co.in,,False
+GAIL,Indian,PSU & Government,https://gailonline.com,,False
+Power Grid,Indian,PSU & Government,https://powergrid.in,,False
+Coal India,Indian,PSU & Government,https://coalindia.in,,False
+SAIL,Indian,PSU & Government,https://sail.co.in,,False
+NITI Aayog,Indian,PSU & Government,https://niti.gov.in,,False
+Google,MNC with India presence,Big Tech & Software,https://google.com,,False
+Microsoft,MNC with India presence,Big Tech & Software,https://microsoft.com,,False
+Amazon,MNC with India presence,Big Tech & Software,https://amazon.jobs,,False
+Apple,MNC with India presence,Big Tech & Software,https://apple.com,,False
+Meta,MNC with India presence,Big Tech & Software,https://metacareers.com,,False
+Netflix,MNC with India presence,Big Tech & Software,https://netflix.com,,False
+Adobe,MNC with India presence,Big Tech & Software,https://adobe.com,,False
+Salesforce,MNC with India presence,Big Tech & Software,https://salesforce.com,,False
+Oracle,MNC with India presence,Big Tech & Software,https://oracle.com,,False
+SAP,MNC with India presence,Big Tech & Software,https://sap.com,,False
+IBM,MNC with India presence,Big Tech & Software,https://ibm.com,,False
+ServiceNow,MNC with India presence,Big Tech & Software,https://servicenow.com,,False
+Atlassian,MNC with India presence,Big Tech & Software,https://atlassian.com,,False
+Intuit,MNC with India presence,Big Tech & Software,https://intuit.com,,False
+Uber,MNC with India presence,Big Tech & Software,https://uber.com,,False
+LinkedIn,MNC with India presence,Big Tech & Software,https://linkedin.com,,False
+Walmart Global Tech,MNC with India presence,Big Tech & Software,https://walmart.com,,False
+Flexera,MNC with India presence,Big Tech & Software,https://flexera.com,,False
+Autodesk,MNC with India presence,Big Tech & Software,https://autodesk.com,,False
+Nutanix,MNC with India presence,Big Tech & Software,https://nutanix.com,,False
+VMware (Broadcom),MNC with India presence,Big Tech & Software,https://broadcom.com,,False
+Cisco,MNC with India presence,Big Tech & Software,https://cisco.com,,False
+Dell Technologies,MNC with India presence,Big Tech & Software,https://dell.com,,False
+HPE,MNC with India presence,Big Tech & Software,https://hpe.com,,False
+HP,MNC with India presence,Big Tech & Software,https://hp.com,,False
+NetApp,MNC with India presence,Big Tech & Software,https://netapp.com,,False
+Pure Storage,MNC with India presence,Big Tech & Software,https://purestorage.com,,False
+Rubrik,MNC with India presence,Big Tech & Software,https://rubrik.com,,False
+Cohesity,MNC with India presence,Big Tech & Software,https://cohesity.com,,False
+Snowflake,MNC with India presence,Big Tech & Software,https://snowflake.com,,False
+Databricks,MNC with India presence,Big Tech & Software,https://databricks.com,,False
+MongoDB,MNC with India presence,Big Tech & Software,https://mongodb.com,,False
+Elastic,MNC with India presence,Big Tech & Software,https://elastic.co,,False
+Confluent,MNC with India presence,Big Tech & Software,https://confluent.io,,False
+Twilio,MNC with India presence,Big Tech & Software,https://twilio.com,,False
+Okta,MNC with India presence,Big Tech & Software,https://okta.com,,False
+Cloudflare,MNC with India presence,Big Tech & Software,https://cloudflare.com,,False
+Akamai,MNC with India presence,Big Tech & Software,https://akamai.com,,False
+Red Hat,MNC with India presence,Big Tech & Software,https://redhat.com,,False
+GitHub,MNC with India presence,Big Tech & Software,https://github.com,,False
+GitLab,MNC with India presence,Big Tech & Software,https://gitlab.com,,False
+Stripe,MNC with India presence,Big Tech & Software,https://stripe.com,,False
+PayPal,MNC with India presence,Big Tech & Software,https://paypal.com,,False
+eBay,MNC with India presence,Big Tech & Software,https://ebay.com,,False
+Expedia,MNC with India presence,Big Tech & Software,https://expediagroup.com,,False
+Booking Holdings,MNC with India presence,Big Tech & Software,https://bookingholdings.com,,False
+Agoda,MNC with India presence,Big Tech & Software,https://agoda.com,,False
+Airbnb,MNC with India presence,Big Tech & Software,https://airbnb.com,,False
+Sprinklr,MNC with India presence,Big Tech & Software,https://sprinklr.com,,False
+ThoughtSpot,MNC with India presence,Big Tech & Software,https://thoughtspot.com,,False
+Workday,MNC with India presence,Big Tech & Software,https://workday.com,,False
+Zscaler,MNC with India presence,Big Tech & Software,https://zscaler.com,,False
+Palo Alto Networks,MNC with India presence,Big Tech & Software,https://paloaltonetworks.com,,False
+CrowdStrike,MNC with India presence,Big Tech & Software,https://crowdstrike.com,,False
+Fortinet,MNC with India presence,Big Tech & Software,https://fortinet.com,,False
+Check Point,MNC with India presence,Big Tech & Software,https://checkpoint.com,,False
+Arista Networks,MNC with India presence,Big Tech & Software,https://arista.com,,False
+Juniper (HPE),MNC with India presence,Big Tech & Software,https://juniper.net,,False
+F5,MNC with India presence,Big Tech & Software,https://f5.com,,False
+Citrix,MNC with India presence,Big Tech & Software,https://citrix.com,,False
+BMC,MNC with India presence,Big Tech & Software,https://bmc.com,,False
+OpenText,MNC with India presence,Big Tech & Software,https://opentext.com,,False
+PTC,MNC with India presence,Big Tech & Software,https://ptc.com,,False
+Teradata,MNC with India presence,Big Tech & Software,https://teradata.com,,False
+Informatica,MNC with India presence,Big Tech & Software,https://informatica.com,,False
+Commvault,MNC with India presence,Big Tech & Software,https://commvault.com,,False
+Veritas,MNC with India presence,Big Tech & Software,https://veritas.com,,False
+MathWorks,MNC with India presence,Big Tech & Software,https://mathworks.com,,False
+Dassault Systemes,MNC with India presence,Big Tech & Software,https://3ds.com,,False
+Zoom,MNC with India presence,Big Tech & Software,https://zoom.com,,False
+Samsung R&D India,MNC with India presence,Big Tech & Software,https://samsung.com,,False
+Sony India,MNC with India presence,Big Tech & Software,https://sony.co.in,,False
+LG Soft India,MNC with India presence,Big Tech & Software,https://lgsoftindia.com,,False
+NVIDIA,MNC with India presence,Semiconductor & Hardware,https://nvidia.com,,False
+Intel,MNC with India presence,Semiconductor & Hardware,https://intel.com,,False
+AMD,MNC with India presence,Semiconductor & Hardware,https://amd.com,,False
+Qualcomm,MNC with India presence,Semiconductor & Hardware,https://qualcomm.com,,False
+Texas Instruments,MNC with India presence,Semiconductor & Hardware,https://ti.com,,False
+Micron,MNC with India presence,Semiconductor & Hardware,https://micron.com,,False
+MediaTek,MNC with India presence,Semiconductor & Hardware,https://mediatek.com,,False
+Arm,MNC with India presence,Semiconductor & Hardware,https://arm.com,,False
+Synopsys,MNC with India presence,Semiconductor & Hardware,https://synopsys.com,,False
+Cadence,MNC with India presence,Semiconductor & Hardware,https://cadence.com,,False
+NXP,MNC with India presence,Semiconductor & Hardware,https://nxp.com,,False
+STMicroelectronics,MNC with India presence,Semiconductor & Hardware,https://st.com,,False
+Infineon,MNC with India presence,Semiconductor & Hardware,https://infineon.com,,False
+Analog Devices,MNC with India presence,Semiconductor & Hardware,https://analog.com,,False
+Applied Materials,MNC with India presence,Semiconductor & Hardware,https://appliedmaterials.com,,False
+Lam Research,MNC with India presence,Semiconductor & Hardware,https://lamresearch.com,,False
+KLA,MNC with India presence,Semiconductor & Hardware,https://kla.com,,False
+Marvell,MNC with India presence,Semiconductor & Hardware,https://marvell.com,,False
+Western Digital,MNC with India presence,Semiconductor & Hardware,https://westerndigital.com,,False
+Seagate,MNC with India presence,Semiconductor & Hardware,https://seagate.com,,False
+Keysight,MNC with India presence,Semiconductor & Hardware,https://keysight.com,,False
+Renesas,MNC with India presence,Semiconductor & Hardware,https://renesas.com,,False
+Goldman Sachs,MNC with India presence,"Finance, Trading & Payments",https://goldmansachs.com,,False
+JPMorgan Chase,MNC with India presence,"Finance, Trading & Payments",https://jpmorganchase.com,,False
+Morgan Stanley,MNC with India presence,"Finance, Trading & Payments",https://morganstanley.com,,False
+Citi,MNC with India presence,"Finance, Trading & Payments",https://citigroup.com,,False
+Bank of America,MNC with India presence,"Finance, Trading & Payments",https://bankofamerica.com,,False
+Wells Fargo,MNC with India presence,"Finance, Trading & Payments",https://wellsfargo.com,,False
+Barclays,MNC with India presence,"Finance, Trading & Payments",https://barclays.com,,False
+Deutsche Bank,MNC with India presence,"Finance, Trading & Payments",https://db.com,,False
+HSBC,MNC with India presence,"Finance, Trading & Payments",https://hsbc.com,,False
+Standard Chartered,MNC with India presence,"Finance, Trading & Payments",https://sc.com,,False
+UBS,MNC with India presence,"Finance, Trading & Payments",https://ubs.com,,False
+BNP Paribas,MNC with India presence,"Finance, Trading & Payments",https://bnpparibas.com,,False
+Societe Generale,MNC with India presence,"Finance, Trading & Payments",https://societegenerale.com,,False
+NatWest Group,MNC with India presence,"Finance, Trading & Payments",https://natwestgroup.com,,False
+DBS,MNC with India presence,"Finance, Trading & Payments",https://dbs.com,,False
+American Express,MNC with India presence,"Finance, Trading & Payments",https://americanexpress.com,,False
+Visa,MNC with India presence,"Finance, Trading & Payments",https://visa.com,,False
+Mastercard,MNC with India presence,"Finance, Trading & Payments",https://mastercard.com,,False
+Fidelity Investments,MNC with India presence,"Finance, Trading & Payments",https://fidelity.com,,False
+BlackRock,MNC with India presence,"Finance, Trading & Payments",https://blackrock.com,,False
+State Street,MNC with India presence,"Finance, Trading & Payments",https://statestreet.com,,False
+Northern Trust,MNC with India presence,"Finance, Trading & Payments",https://northerntrust.com,,False
+BNY,MNC with India presence,"Finance, Trading & Payments",https://bny.com,,False
+Nomura,MNC with India presence,"Finance, Trading & Payments",https://nomura.com,,False
+D. E. Shaw,MNC with India presence,"Finance, Trading & Payments",https://deshawindia.com,,False
+Tower Research,MNC with India presence,"Finance, Trading & Payments",https://tower-research.com,,False
+Graviton,MNC with India presence,"Finance, Trading & Payments",https://gravitontrading.com,,False
+Quadeye,MNC with India presence,"Finance, Trading & Payments",https://quadeye.com,,False
+AlphaGrep,MNC with India presence,"Finance, Trading & Payments",https://alpha-grep.com,,False
+Optiver,MNC with India presence,"Finance, Trading & Payments",https://optiver.com,,False
+WorldQuant,MNC with India presence,"Finance, Trading & Payments",https://worldquant.com,,False
+Arcesium,MNC with India presence,"Finance, Trading & Payments",https://arcesium.com,,False
+Morningstar,MNC with India presence,"Finance, Trading & Payments",https://morningstar.com,,False
+S&P Global,MNC with India presence,"Finance, Trading & Payments",https://spglobal.com,,False
+Moody's,MNC with India presence,"Finance, Trading & Payments",https://moodys.com,,False
+MSCI,MNC with India presence,"Finance, Trading & Payments",https://msci.com,,False
+FactSet,MNC with India presence,"Finance, Trading & Payments",https://factset.com,,False
+LSEG,MNC with India presence,"Finance, Trading & Payments",https://lseg.com,,False
+Bloomberg,MNC with India presence,"Finance, Trading & Payments",https://bloomberg.com,,False
+Fiserv,MNC with India presence,"Finance, Trading & Payments",https://fiserv.com,,False
+FIS,MNC with India presence,"Finance, Trading & Payments",https://fisglobal.com,,False
+Broadridge,MNC with India presence,"Finance, Trading & Payments",https://broadridge.com,,False
+Accenture,MNC with India presence,Consulting & IT Services,https://accenture.com,,False
+Capgemini,MNC with India presence,Consulting & IT Services,https://capgemini.com,,False
+Cognizant,MNC with India presence,Consulting & IT Services,https://cognizant.com,,False
+Deloitte,MNC with India presence,Consulting & IT Services,https://deloitte.com,,False
+PwC,MNC with India presence,Consulting & IT Services,https://pwc.com,,False
+EY,MNC with India presence,Consulting & IT Services,https://ey.com,,False
+KPMG,MNC with India presence,Consulting & IT Services,https://kpmg.com,,False
+McKinsey,MNC with India presence,Consulting & IT Services,https://mckinsey.com,,False
+BCG,MNC with India presence,Consulting & IT Services,https://bcg.com,,False
+Bain,MNC with India presence,Consulting & IT Services,https://bain.com,,False
+ZS,MNC with India presence,Consulting & IT Services,https://zs.com,,False
+Gartner,MNC with India presence,Consulting & IT Services,https://gartner.com,,False
+DXC Technology,MNC with India presence,Consulting & IT Services,https://dxc.com,,False
+NTT DATA,MNC with India presence,Consulting & IT Services,https://nttdata.com,,False
+Genpact,MNC with India presence,Consulting & IT Services,https://genpact.com,,False
+EXL,MNC with India presence,Consulting & IT Services,https://exlservice.com,,False
+WNS,MNC with India presence,Consulting & IT Services,https://wns.com,,False
+EPAM,MNC with India presence,Consulting & IT Services,https://epam.com,,False
+Virtusa,MNC with India presence,Consulting & IT Services,https://virtusa.com,,False
+CGI,MNC with India presence,Consulting & IT Services,https://cgi.com,,False
+UST,MNC with India presence,Consulting & IT Services,https://ust.com,,False
+Atos,MNC with India presence,Consulting & IT Services,https://atos.net,,False
+Fujitsu,MNC with India presence,Consulting & IT Services,https://fujitsu.com,,False
+Kyndryl,MNC with India presence,Consulting & IT Services,https://kyndryl.com,,False
+Mercedes-Benz R&D India,MNC with India presence,"Engineering, Auto, Retail & Other",https://mbrdi.co.in,,False
+Continental,MNC with India presence,"Engineering, Auto, Retail & Other",https://continental.com,,False
+ZF,MNC with India presence,"Engineering, Auto, Retail & Other",https://zf.com,,False
+General Motors,MNC with India presence,"Engineering, Auto, Retail & Other",https://gm.com,,False
+Ford,MNC with India presence,"Engineering, Auto, Retail & Other",https://ford.com,,False
+Hyundai,MNC with India presence,"Engineering, Auto, Retail & Other",https://hyundai.com,,False
+Toyota,MNC with India presence,"Engineering, Auto, Retail & Other",https://toyota.com,,False
+Renault Nissan Tech,MNC with India presence,"Engineering, Auto, Retail & Other",https://rntbci.com,,False
+Volvo Group,MNC with India presence,"Engineering, Auto, Retail & Other",https://volvogroup.com,,False
+Caterpillar,MNC with India presence,"Engineering, Auto, Retail & Other",https://caterpillar.com,,False
+John Deere,MNC with India presence,"Engineering, Auto, Retail & Other",https://deere.com,,False
+GE Aerospace,MNC with India presence,"Engineering, Auto, Retail & Other",https://geaerospace.com,,False
+GE Vernova,MNC with India presence,"Engineering, Auto, Retail & Other",https://gevernova.com,,False
+Honeywell,MNC with India presence,"Engineering, Auto, Retail & Other",https://honeywell.com,,False
+Schneider Electric,MNC with India presence,"Engineering, Auto, Retail & Other",https://se.com,,False
+ABB,MNC with India presence,"Engineering, Auto, Retail & Other",https://abb.com,,False
+Philips,MNC with India presence,"Engineering, Auto, Retail & Other",https://philips.com,,False
+Siemens Healthineers,MNC with India presence,"Engineering, Auto, Retail & Other",https://siemens-healthineers.com,,False
+Airbus,MNC with India presence,"Engineering, Auto, Retail & Other",https://airbus.com,,False
+Boeing,MNC with India presence,"Engineering, Auto, Retail & Other",https://boeing.com,,False
+Rolls-Royce,MNC with India presence,"Engineering, Auto, Retail & Other",https://rolls-royce.com,,False
+Collins Aerospace (RTX),MNC with India presence,"Engineering, Auto, Retail & Other",https://rtx.com,,False
+Shell,MNC with India presence,"Engineering, Auto, Retail & Other",https://shell.com,,False
+bp,MNC with India presence,"Engineering, Auto, Retail & Other",https://bp.com,,False
+ExxonMobil,MNC with India presence,"Engineering, Auto, Retail & Other",https://exxonmobil.com,,False
+Unilever (HUL),MNC with India presence,"Engineering, Auto, Retail & Other",https://hul.co.in,,False
+Procter & Gamble,MNC with India presence,"Engineering, Auto, Retail & Other",https://pg.com,,False
+Nestle India,MNC with India presence,"Engineering, Auto, Retail & Other",https://nestle.in,,False
+PepsiCo,MNC with India presence,"Engineering, Auto, Retail & Other",https://pepsico.com,,False
+Target,MNC with India presence,"Engineering, Auto, Retail & Other",https://target.com,,False
+Lowe's,MNC with India presence,"Engineering, Auto, Retail & Other",https://lowes.com,,False
+Tesco,MNC with India presence,"Engineering, Auto, Retail & Other",https://tesco.com,,False
+Ericsson,MNC with India presence,"Engineering, Auto, Retail & Other",https://ericsson.com,,False
+Nokia,MNC with India presence,"Engineering, Auto, Retail & Other",https://nokia.com,,False
+Optum (UnitedHealth),MNC with India presence,"Engineering, Auto, Retail & Other",https://optum.com,,False
+Novartis,MNC with India presence,"Engineering, Auto, Retail & Other",https://novartis.com,,False
+AstraZeneca,MNC with India presence,"Engineering, Auto, Retail & Other",https://astrazeneca.com,,False

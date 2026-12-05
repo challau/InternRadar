@@ -1,0 +1,515 @@
+@import "tailwindcss" source("../");
+
+:root {
+  color-scheme: dark;
+  --bg: #101614;
+  --panel: #18201d;
+  --line: #304038;
+  --ink: #edf6f0;
+  --muted: #a4b6ac;
+  --mint: #8ee3b7;
+  --soft: #243e30;
+  background: var(--bg);
+  color: var(--ink);
+  font-family: "DM Sans", Inter, system-ui, sans-serif;
+}
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+}
+button,
+input,
+select {
+  font: inherit;
+}
+button,
+a,
+summary {
+  touch-action: manipulation;
+}
+a {
+  color: inherit;
+  text-decoration: none;
+}
+a:hover,
+.textlink:hover {
+  color: #c0f8d9;
+}
+button,
+summary {
+  cursor: pointer;
+}
+button:disabled {
+  cursor: wait;
+  opacity: 0.6;
+}
+:focus-visible {
+  outline: 2px solid var(--mint);
+  outline-offset: 3px;
+}
+.skip {
+  position: absolute;
+  left: -200vw;
+}
+.skip:focus {
+  left: 12px;
+  top: 12px;
+  z-index: 5;
+  background: var(--panel);
+  padding: 10px;
+}
+.shell {
+  @apply grid min-h-screen;
+  grid-template-columns: 215px minmax(0, 1fr);
+}
+aside {
+  background: #131c18;
+  border-right: 1px solid var(--line);
+  padding: 24px 14px;
+}
+.brandrow,
+.brand,
+nav a,
+.line,
+.controls,
+.pager,
+.pager > div,
+.sectionhead,
+.companytop,
+.textlink {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.brand {
+  font-size: 22px;
+  font-weight: 750;
+  letter-spacing: -1px;
+}
+.brand span,
+.avatar {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  color: var(--mint);
+  background: var(--soft);
+}
+nav {
+  display: grid;
+  gap: 4px;
+  margin-top: 35px;
+}
+nav a {
+  border-radius: 8px;
+  padding: 10px;
+  color: var(--muted);
+  font-size: 14px;
+  font-weight: 600;
+}
+nav a:hover,
+nav a[aria-current] {
+  background: var(--soft);
+  color: var(--mint);
+}
+.mobile {
+  display: none;
+}
+main {
+  width: 100%;
+  max-width: 1360px;
+  padding: clamp(18px, 3vw, 46px);
+  min-width: 0;
+}
+.pagehead {
+  margin-bottom: 22px;
+}
+h1,
+h2,
+h3,
+p {
+  margin: 0;
+}
+h1 {
+  font-size: clamp(27px, 4vw, 41px);
+  letter-spacing: -0.05em;
+  font-weight: 750;
+}
+h2 {
+  font-size: 19px;
+  letter-spacing: -0.025em;
+  font-weight: 680;
+}
+p,
+small,
+dt,
+.pager {
+  color: var(--muted);
+}
+small {
+  display: block;
+  font-size: 13px;
+}
+.hero,
+.panel,
+.companycard,
+.metrics > a {
+  border: 1px solid var(--line);
+  background: var(--panel);
+  border-radius: 13px;
+}
+.hero {
+  display: flex;
+  position: relative;
+  overflow: hidden;
+  align-items: center;
+  justify-content: space-between;
+  padding: clamp(18px, 3vw, 36px);
+  background: linear-gradient(110deg, #20382a, #16271f);
+}
+.hero h2 {
+  font-size: clamp(25px, 3vw, 36px);
+}
+.hero p {
+  margin: 6px 0 16px;
+}
+.hero > div {
+  flex: 1;
+  z-index: 1;
+}
+.hero-radar {
+  width: 145px;
+  height: 145px;
+  color: #4c7a5e;
+  margin-left: 20px;
+}
+.searchbox {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  background: #111a15;
+  border: 1px solid #475e4e;
+  border-radius: 9px;
+  padding: 5px 5px 5px 13px;
+  max-width: 680px;
+}
+.searchbox input {
+  flex: 1;
+  background: transparent;
+  border: 0;
+  min-width: 0;
+  padding: 8px 0;
+}
+.searchbox svg {
+  color: var(--muted);
+}
+button,
+.primary,
+.pager a {
+  border: 1px solid #435548;
+  background: #213027;
+  border-radius: 7px;
+  padding: 7px 11px;
+  font-size: 14px;
+  font-weight: 600;
+}
+.primary {
+  background: var(--mint);
+  color: #11241a;
+  border-color: var(--mint);
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.primary:hover {
+  color: #11241a;
+  background: #b4f1ca;
+}
+.metrics {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+  margin-top: 18px;
+}
+.metrics > a {
+  padding: 18px;
+}
+.metrics svg {
+  color: var(--mint);
+  margin-bottom: 12px;
+}
+.metrics strong {
+  font-size: 29px;
+  font-weight: 700;
+  letter-spacing: -0.05em;
+}
+.panel {
+  padding: clamp(14px, 2vw, 22px);
+  margin-block: 16px;
+}
+.sectionhead,
+.pager {
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+.sectionhead a,
+.textlink,
+.back,
+.pager a {
+  color: var(--mint);
+  font-size: 14px;
+}
+.sectionhead a,
+.pager a {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.facts {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 16px;
+  margin-top: 18px;
+}
+.facts strong {
+  font-size: 16px;
+}
+.row {
+  padding: 14px 0;
+  border-bottom: 1px solid var(--line);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+.row:last-child {
+  border: 0;
+}
+.sectionhead + .rows,
+.sectionhead + .scroll {
+  margin-top: 8px;
+}
+.row strong,
+.companytop strong {
+  font-weight: 650;
+}
+.chip,
+.state {
+  font-size: 12px;
+  color: var(--mint);
+  background: var(--soft);
+  padding: 3px 7px;
+  border-radius: 5px;
+}
+.state {
+  background: #29352e;
+  color: #c1d2c7;
+}
+.state.success {
+  background: var(--soft);
+  color: var(--mint);
+}
+.failure,
+.failed,
+.action small,
+.error {
+  color: #ffc1a9;
+}
+.failed,
+.error {
+  background: #372922;
+}
+.error,
+.empty {
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  margin-block: 12px;
+}
+.gridcards {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 250px), 1fr));
+  margin-top: 16px;
+}
+.companycard {
+  padding: 16px;
+}
+.companycard > * + * {
+  margin-top: 13px;
+}
+.line,
+.controls {
+  flex-wrap: wrap;
+}
+.companytop {
+  align-items: flex-start;
+}
+.avatar {
+  flex: 0 0 36px;
+  font-weight: 700;
+}
+.controls {
+  align-items: end;
+  margin-block: 14px;
+}
+.controls label,
+.fields label {
+  display: grid;
+  gap: 5px;
+  color: var(--muted);
+  font-size: 13px;
+}
+.controls input,
+.fields input,
+.fields select {
+  width: 100%;
+  min-width: 0;
+  color: var(--ink);
+  background: #111a15;
+  border: 1px solid #405447;
+  border-radius: 6px;
+  padding: 8px;
+}
+.controls input[type="number"] {
+  width: 85px;
+}
+.fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(145px, 1fr));
+  align-items: end;
+  gap: 14px;
+}
+.fields .line {
+  min-height: 37px;
+}
+details[open] summary {
+  margin-bottom: 14px;
+}
+dl {
+  margin: 14px 0;
+  display: grid;
+  gap: 6px;
+}
+dl > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  border-bottom: 1px solid var(--line);
+  padding: 5px 0;
+  font-size: 14px;
+}
+dd {
+  margin: 0;
+  text-align: right;
+}
+.scroll {
+  overflow: auto;
+}
+table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+}
+th,
+td {
+  text-align: left;
+  padding: 10px 8px;
+  border-bottom: 1px solid var(--line);
+}
+th {
+  font-size: 12px;
+  color: var(--muted);
+  font-weight: 600;
+}
+td small.failure {
+  min-width: 130px;
+}
+.pager {
+  margin-top: 17px;
+  font-size: 14px;
+}
+.description {
+  white-space: pre-line;
+  line-height: 1.65;
+  margin-top: 10px;
+}
+.back {
+  display: inline-block;
+  margin-bottom: 9px;
+}
+.action {
+  display: inline-grid;
+  gap: 4px;
+}
+@media (max-width: 900px) {
+  .shell {
+    grid-template-columns: 175px minmax(0, 1fr);
+  }
+  aside {
+    padding: 20px 8px;
+  }
+  .facts,
+  .metrics {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .hero-radar {
+    width: 90px;
+    height: 90px;
+  }
+}
+@media (max-width: 650px) {
+  .shell {
+    display: block;
+  }
+  aside {
+    padding: 10px 16px;
+    border-right: 0;
+    border-bottom: 1px solid var(--line);
+  }
+  .brandrow {
+    justify-content: space-between;
+  }
+  .mobile {
+    display: grid;
+    padding: 6px;
+  }
+  .brand {
+    font-size: 20px;
+  }
+  nav {
+    display: none;
+    margin: 12px 0 2px;
+  }
+  nav.expanded {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+  }
+  .hero-radar {
+    display: none;
+  }
+  .metrics > a {
+    padding: 12px;
+  }
+  .panel {
+    padding: 13px;
+  }
+  .row {
+    align-items: flex-start;
+  }
+  .facts {
+    gap: 10px;
+  }
+  .chip {
+    white-space: normal;
+  }
+  .fields {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .sectionhead a {
+    font-size: 13px;
+  }
+}
