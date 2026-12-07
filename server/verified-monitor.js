@@ -205,7 +205,8 @@ function applicationIdentity(value, provider) {
     }
     url.searchParams.sort();
   } else {
-    url.search = '';
+    const ghJid = provider === 'greenhouse' ? url.searchParams.get('gh_jid') : null;
+    url.search = ghJid ? `?gh_jid=${encodeURIComponent(ghJid)}` : '';
     if (provider === 'greenhouse' && url.host === 'boards.greenhouse.io') url.host = 'job-boards.greenhouse.io';
     if (['lever', 'ashby'].includes(provider)) url.pathname = url.pathname.replace(/\/apply$/, '');
   }

@@ -1,0 +1,345 @@
+[
+  {
+    "name": "Stripe",
+    "website": "https://stripe.com",
+    "provider": "greenhouse",
+    "boardId": "stripe",
+    "careerUrl": "https://job-boards.greenhouse.io/stripe"
+  },
+  {
+    "name": "Figma",
+    "website": "https://www.figma.com",
+    "provider": "greenhouse",
+    "boardId": "figma",
+    "careerUrl": "https://job-boards.greenhouse.io/figma"
+  },
+  {
+    "name": "Databricks",
+    "website": "https://www.databricks.com",
+    "provider": "greenhouse",
+    "boardId": "databricks",
+    "careerUrl": "https://job-boards.greenhouse.io/databricks"
+  },
+  {
+    "name": "Cloudflare",
+    "website": "https://www.cloudflare.com",
+    "provider": "greenhouse",
+    "boardId": "cloudflare",
+    "careerUrl": "https://job-boards.greenhouse.io/cloudflare"
+  },
+  {
+    "name": "Verkada",
+    "website": "https://www.verkada.com",
+    "provider": "greenhouse",
+    "boardId": "verkada",
+    "careerUrl": "https://job-boards.greenhouse.io/verkada"
+  },
+  {
+    "name": "Razorpay",
+    "website": "https://razorpay.com",
+    "provider": "greenhouse",
+    "boardId": "razorpaysoftwareprivatelimited",
+    "careerUrl": "https://job-boards.greenhouse.io/razorpaysoftwareprivatelimited"
+  },
+  {
+    "name": "CRED",
+    "website": "https://cred.club",
+    "provider": "lever",
+    "boardId": "cred",
+    "careerUrl": "https://jobs.lever.co/cred"
+  },
+  {
+    "name": "Paytm",
+    "website": "https://paytm.com",
+    "provider": "lever",
+    "boardId": "paytm",
+    "careerUrl": "https://jobs.lever.co/paytm"
+  },
+  {
+    "name": "Glance",
+    "website": "https://glance.com",
+    "provider": "greenhouse",
+    "boardId": "glance",
+    "careerUrl": "https://job-boards.greenhouse.io/glance"
+  },
+  {
+    "name": "Mindtickle",
+    "website": "https://www.mindtickle.com",
+    "provider": "lever",
+    "boardId": "mindtickle",
+    "careerUrl": "https://jobs.lever.co/mindtickle"
+  },
+  {
+    "name": "Vercel",
+    "website": "https://vercel.com",
+    "provider": "greenhouse",
+    "boardId": "vercel",
+    "careerUrl": "https://job-boards.greenhouse.io/vercel"
+  },
+  {
+    "name": "CarGurus",
+    "website": null,
+    "provider": "greenhouse",
+    "boardId": "ecjobb",
+    "careerUrl": "https://job-boards.greenhouse.io/ecjobb"
+  },
+  {
+    "name": "Formlabs",
+    "website": null,
+    "provider": "greenhouse",
+    "boardId": "formlabsinternships",
+    "careerUrl": "https://job-boards.greenhouse.io/formlabsinternships"
+  },
+  {
+    "name": "WPP Media",
+    "website": null,
+    "provider": "greenhouse",
+    "boardId": "wppmedia",
+    "careerUrl": "https://job-boards.greenhouse.io/wppmedia"
+  },
+  {
+    "name": "Eulerity",
+    "website": null,
+    "provider": "greenhouse",
+    "boardId": "eulerity",
+    "careerUrl": "https://job-boards.greenhouse.io/eulerity"
+  },
+  {
+    "name": "Superchat",
+    "website": null,
+    "provider": "greenhouse",
+    "boardId": "superchat",
+    "careerUrl": "https://job-boards.greenhouse.io/superchat"
+  },
+  {
+    "name": "Crest Industries",
+    "website": null,
+    "provider": "lever",
+    "boardId": "crestoperations",
+    "careerUrl": "https://jobs.lever.co/crestoperations"
+  },
+  {
+    "name": "Perpay",
+    "website": null,
+    "provider": "greenhouse",
+    "boardId": "perpay",
+    "careerUrl": "https://job-boards.greenhouse.io/perpay"
+  },
+  {
+    "name": "Brevo",
+    "website": null,
+    "provider": "lever",
+    "boardId": "brevo",
+    "careerUrl": "https://jobs.lever.co/brevo"
+  },
+  {
+    "name": "Match Group",
+    "website": null,
+    "provider": "lever",
+    "boardId": "matchgroup",
+    "careerUrl": "https://jobs.lever.co/matchgroup"
+  },
+  {
+    "name": "Walker Consultants",
+    "website": null,
+    "provider": "lever",
+    "boardId": "walkerconsultants",
+    "careerUrl": "https://jobs.lever.co/walkerconsultants"
+  },
+  {
+    "name": "Faraday Future",
+    "website": null,
+    "provider": "greenhouse",
+    "boardId": "faradayfuture",
+    "careerUrl": "https://job-boards.greenhouse.io/faradayfuture"
+  },
+  {
+    "name": "Human Rights Watch",
+    "website": null,
+    "provider": "greenhouse",
+    "boardId": "humanrightswatch",
+    "careerUrl": "https://job-boards.greenhouse.io/humanrightswatch"
+  },
+  {
+    "name": "Aleph",
+    "website": null,
+    "provider": "lever",
+    "boardId": "aleph",
+    "careerUrl": "https://jobs.lever.co/aleph"
+  },
+  {
+    "name": "NetEase Games",
+    "website": null,
+    "provider": "greenhouse",
+    "boardId": "neteasegames",
+    "careerUrl": "https://job-boards.greenhouse.io/neteasegames"
+  },
+  {
+    "name": "Temus",
+    "website": null,
+    "provider": "greenhouse",
+    "boardId": "temus",
+    "careerUrl": "https://job-boards.greenhouse.io/temus"
+  },
+  {
+    "name": "Drivetrain",
+    "website": null,
+    "provider": "lever",
+    "boardId": "drivetrain",
+    "careerUrl": "https://jobs.lever.co/drivetrain"
+  },
+  {
+    "name": "Palantir",
+    "website": null,
+    "provider": "lever",
+    "boardId": "palantir",
+    "careerUrl": "https://jobs.lever.co/palantir"
+  },
+  {
+    "name": "Motion Ventures",
+    "website": null,
+    "provider": "greenhouse",
+    "boardId": "motionventures",
+    "careerUrl": "https://job-boards.greenhouse.io/motionventures"
+  },
+  {
+    "name": "EQ Bank",
+    "website": null,
+    "provider": "lever",
+    "boardId": "eqbank",
+    "careerUrl": "https://jobs.lever.co/eqbank"
+  },
+  {
+    "name": "Brunswick Group",
+    "website": null,
+    "provider": "greenhouse",
+    "boardId": "brunswickgroup",
+    "careerUrl": "https://job-boards.greenhouse.io/brunswickgroup"
+  },
+  {
+    "name": "KnowBe4",
+    "website": null,
+    "provider": "greenhouse",
+    "boardId": "knowbe4",
+    "careerUrl": "https://job-boards.greenhouse.io/knowbe4"
+  },
+  {
+    "name": "ALX Africa",
+    "website": null,
+    "provider": "greenhouse",
+    "boardId": "alxafrica",
+    "careerUrl": "https://job-boards.greenhouse.io/alxafrica"
+  },
+  {
+    "name": "GoMaterials",
+    "website": null,
+    "provider": "lever",
+    "boardId": "gomaterials",
+    "careerUrl": "https://jobs.lever.co/gomaterials"
+  },
+  {
+    "name": "Point72",
+    "website": null,
+    "provider": "greenhouse",
+    "boardId": "point72",
+    "careerUrl": "https://job-boards.greenhouse.io/point72"
+  },
+  {
+    "name": "ShyftLabs",
+    "website": null,
+    "provider": "lever",
+    "boardId": "shyftlabs",
+    "careerUrl": "https://jobs.lever.co/shyftlabs"
+  },
+  {
+    "name": "Veepee",
+    "website": null,
+    "provider": "lever",
+    "boardId": "veepee",
+    "careerUrl": "https://jobs.lever.co/veepee"
+  },
+  {
+    "name": "Guidepoint",
+    "website": null,
+    "provider": "greenhouse",
+    "boardId": "guidepoint",
+    "careerUrl": "https://job-boards.greenhouse.io/guidepoint"
+  },
+  {
+    "name": "Hevo Data",
+    "website": null,
+    "provider": "lever",
+    "boardId": "hevodata",
+    "careerUrl": "https://jobs.lever.co/hevodata"
+  },
+  {
+    "name": "Merkle Science",
+    "website": null,
+    "provider": "lever",
+    "boardId": "merklescience",
+    "careerUrl": "https://jobs.lever.co/merklescience"
+  },
+  {
+    "name": "JobTwine",
+    "website": null,
+    "provider": "lever",
+    "boardId": "jobtwine",
+    "careerUrl": "https://jobs.lever.co/jobtwine"
+  },
+  {
+    "name": "Sprinto",
+    "website": null,
+    "provider": "lever",
+    "boardId": "Sprinto",
+    "careerUrl": "https://jobs.lever.co/Sprinto"
+  },
+  {
+    "name": "Enterpret",
+    "website": null,
+    "provider": "greenhouse",
+    "boardId": "enterpret",
+    "careerUrl": "https://job-boards.greenhouse.io/enterpret"
+  },
+  {
+    "name": "Instawork",
+    "website": null,
+    "provider": "greenhouse",
+    "boardId": "instawork",
+    "careerUrl": "https://job-boards.greenhouse.io/instawork"
+  },
+  {
+    "name": "Josys",
+    "website": null,
+    "provider": "ashby",
+    "boardId": "josys",
+    "careerUrl": "https://jobs.ashbyhq.com/josys"
+  },
+  {
+    "name": "Meraki Labs",
+    "website": null,
+    "provider": "ashby",
+    "boardId": "Meraki-Labs",
+    "careerUrl": "https://jobs.ashbyhq.com/Meraki-Labs"
+  },
+  {
+    "name": "Composio",
+    "website": null,
+    "provider": "ashby",
+    "boardId": "composio",
+    "careerUrl": "https://jobs.ashbyhq.com/composio"
+  },
+  {
+    "name": "DeHaat",
+    "website": "https://agrevolution.in",
+    "provider": "workable",
+    "boardId": "agrevolution",
+    "careerUrl": "https://apply.workable.com/agrevolution/"
+  },
+  {
+    "name": "GitHub",
+    "website": "https://github.com",
+    "provider": "workable",
+    "boardId": "github",
+    "careerUrl": "https://apply.workable.com/github/"
+  }
+]

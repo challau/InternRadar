@@ -124,21 +124,29 @@ function sameBoard(actual, expected) {
   return typeof actual === 'string' && typeof expected === 'string' && actual.toLowerCase() === expected.toLowerCase();
 }
 
+function rootWebsiteHost(value) {
+  const url = parseCareerHttps(value);
+  return url ? url.hostname.toLowerCase().replace(/^www\./, '') : null;
+}
+
 export function officialApplicationURL(source, value) {
   const url = parseCareerHttps(value);
   if (!url) return null;
   const path = segments(url);
   const [first, second, third] = path;
-  const {provider, board_id: board, career_url: career} = source;
-  const host = url.hostname;
-  const careerHost = parseCareerHttps(career)?.hostname;
+  const {provider, board_id: board, career_url: career, company_website: website} = source;
+  const host = url.hostname.toLowerCase();
+  const careerHost = parseCareerHttps(career)?.hostname?.toLowerCase();
+  const websiteHost = rootWebsiteHost(website);
   const pathMatchesBoard = sameBoard(first, board);
   let official = false;
 
   switch (provider) {
     case 'greenhouse':
-      official = ['boards.greenhouse.io', 'job-boards.greenhouse.io', 'job-boards.eu.greenhouse.io'].includes(host) &&
-        pathMatchesBoard && second === 'jobs' && Boolean(third);
+      official = (['boards.greenhouse.io', 'job-boards.greenhouse.io', 'job-boards.eu.greenhouse.io'].includes(host) &&
+        pathMatchesBoard && second === 'jobs' && Boolean(third)) ||
+        (Boolean(websiteHost) && (host === websiteHost || host.endsWith(`.${websiteHost}`)) &&
+          /^\d+$/.test(url.searchParams.get('gh_jid') || ''));
       break;
     case 'lever':
       official = ['jobs.lever.co', 'jobs.eu.lever.co'].includes(host) &&
@@ -220,13 +228,13 @@ async function bodyText(response) {
   }
 }
 
-function createFeedReader(fetcher, signal) {
+function createFeedReader(fetcher, signal, requestTimeoutMs = 12_000) {
   return async function read(value, {redirectHosts, xml = false, guardedFetch} = {}) {
     let url = new URL(value);
     const headers = {Accept:xml ? 'application/xml, text/xml' : 'application/json', 'User-Agent':USER_AGENT};
     for (let redirects = 0; redirects <= 2; redirects++) {
       signal.throwIfAborted();
-      const requestSignal = AbortSignal.any([signal, AbortSignal.timeout(12_000)]);
+      const requestSignal = AbortSignal.any([signal, AbortSignal.timeout(requestTimeoutMs)]);
       const request = guardedFetch || fetcher || fetch;
       if (!fetcher && !guardedFetch) await pace(url.host);
       const response = await request(url.href, {signal:requestSignal, headers, redirect:'manual'});
@@ -528,7 +536,11 @@ export async function collectPublicListings(source, options = {}) {
   const signal = options.signal
     ? AbortSignal.any([options.signal, AbortSignal.timeout(240_000)])
     : AbortSignal.timeout(240_000);
-  const list = await adapter.load(source, createFeedReader(options.fetcher, signal), Boolean(options.fetcher));
+  const list = await adapter.load(
+    source,
+    createFeedReader(options.fetcher, signal, options.requestTimeoutMs || 12_000),
+    Boolean(options.fetcher)
+  );
   if (list.length > MAX_PAGES * PAGE_SIZE) throw new Error('Career feed exceeds the supported listing count.');
   return list.map((raw) => {
     if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw new Error('Career feed contains an invalid listing.');

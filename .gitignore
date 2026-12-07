@@ -4,5 +4,6 @@ dist/
 .env.*
 !.env.example
 .cache/
+.radar/
 .openai/sites.local.json
 *.log
