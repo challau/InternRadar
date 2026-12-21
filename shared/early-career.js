@@ -5,7 +5,7 @@ const EXCLUDED_SENIOR_ROMAN = /\b(?:engineer|developer|sde|swe|analyst|scientist
 const INTERN_TITLE = /\b(?:intern|interns|internship|internships|co-op|coop|summer\s+analyst|winter\s+intern|spring\s+intern|fall\s+intern|industrial\s+trainee|student\s+trainee)\b/i;
 const FRESHER_TITLE = /\b(?:fresher|freshers|new\s*grad(?:uate)?s?|university\s+grad(?:uate)?s?|campus\s+(?:hire|graduate|hiring)|college\s+grad(?:uate)?s?|graduate\s+(?:engineer|trainee|analyst|developer|software|program|scheme|associate|technician)|early[- ]?career|entry[- ]?level|junior|jr\.?|trainee|apprentice(?:ship)?|(?:software|backend|frontend|full[- ]?stack|data|ml|ai|cloud|devops|qa|test|support|security|systems|network|platform)?\s*(?:engineer|developer|analyst|sde|swe)\s*(?:i|1|-i|-1)\b)\b/i;
 const EXPLICIT_HIGH_EXPERIENCE = /\b(?:minimum(?:\s+of)?|at\s+least|requires?|\+)?\s*(?:[2-9]|1\d)\s*\+\s*(?:years?|yrs?)\s*(?:of\s+)?(?:[\w]+\s+){0,3}experience\b|\b(?:minimum(?:\s+of)?|at\s+least|requires?)\s*(?:[3-9]|1\d)\s*(?:years?|yrs?)\s*(?:of\s+)?(?:[\w]+\s+){0,3}experience\b/i;
-const RANGE_HIGH_EXPERIENCE = /\b(?:[3-9]|1\d)\s*(?:-|–|—|to)\s*\d+\s*(?:years?|yrs?)\s*(?:of\s+)?(?:[\w]+\s+){0,3}experience\b/i;
+const RANGE_HIGH_EXPERIENCE = /\b(?:[2-9]|1\d)\s*(?:-|–|—|to)\s*\d+\s*(?:years?|yrs?)\s*(?:of\s+)?(?:[\w]+\s+){0,3}experience\b/i;
 const ENTRY_EVIDENCE = /\b(?:0\s*(?:-|–|—|to)\s*[12]\s*(?:years?|yrs?)|entry[- ]?level|new\s*grad(?:uate)?|fresher|freshers|no\s+prior\s+experience|recent\s+grad(?:uate)?)\b/i;
 const NEGATED_EARLY_CAREER = /\bnot\s+(?:intended\s+for|designed\s+for|meant\s+for|for|suitable\s+for|open\s+to|an?)\s+(?:[^.\n]{0,60}\b)?(?:intern(?:ship)?s?|new\s*grad(?:uate)?s?|entry[- ]?level|freshers?)\b/i;
 
@@ -28,33 +28,20 @@ export function classifyEarlyCareerRole(record = {}) {
 
   const minYears = record.experience_min_years;
   const maxYears = record.experience_max_years;
-  if (Number.isFinite(minYears) && minYears > 2) return null;
+  if (Number.isFinite(minYears) && minYears >= 2) return null;
+  if (NEGATED_EARLY_CAREER.test(description) || EXPLICIT_HIGH_EXPERIENCE.test(description) ||
+      RANGE_HIGH_EXPERIENCE.test(description) ||
+      /\b(?:minimum(?: of)?|at least|requires?)\s+2\s+(?:years?|yrs?)\s+(?:of\s+)?(?:\w+\s+){0,3}experience\b/i.test(description)) return null;
 
-  if (isInternTitle || isInternType) {
-    if (!isInternTitle && (EXPLICIT_HIGH_EXPERIENCE.test(description) || RANGE_HIGH_EXPERIENCE.test(description))) {
-      return null;
-    }
-    return 'internship';
-  }
+  if (isInternTitle || isInternType) return 'internship';
 
   const hasExplicitFresherTitle = FRESHER_TITLE.test(title);
   const isGraduateOrFresherType = record.job_type === 'fresher' || record.job_type === 'graduate' || record.experience_level === 'fresher';
 
-  if (hasExplicitFresherTitle || isGraduateOrFresherType) {
-    if (Number.isFinite(minYears) && minYears >= 2 && maxYears == null) return null;
-    return 'fresher';
-  }
-
-  if (NEGATED_EARLY_CAREER.test(description)) {
-    return null;
-  }
-
-  if (EXPLICIT_HIGH_EXPERIENCE.test(description) || RANGE_HIGH_EXPERIENCE.test(description)) {
-    return null;
-  }
-  if (Number.isFinite(minYears) && minYears >= 1 && maxYears == null) {
-    return null;
-  }
+  // A minimum of one year excludes most graduates unless explicitly welcomed.
+  if ((minYears >= 1 || (minYears == null && /\b(?<![0-9–—-])(?:at least |minimum (?:of )?)?1\+?\s*(?:-|–|—|to)?\s*\d?\s*(?:years?|yrs?)['’]?\s+(?:of )?(?:\w+ ){0,3}experience\b/i.test(description))) &&
+      !/\b(?:freshers?|new graduates?|recent graduates?) (?:are )?(?:also )?(?:welcome|eligible|encouraged|can apply)\b/i.test(description)) return null;
+  if (hasExplicitFresherTitle || isGraduateOrFresherType) return 'fresher';
   if (Number.isFinite(maxYears) && maxYears > 2) {
     return null;
   }

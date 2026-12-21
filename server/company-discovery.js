@@ -10,8 +10,8 @@ const COMPANY_COLUMNS = 'id,name,website,country,official_domain,official_verifi
 const nonEmployerDomains = ['wikipedia.org', 'linkedin.com', 'indeed.com', 'glassdoor.com',
   'crunchbase.com', 'facebook.com', 'instagram.com', 'youtube.com', 'x.com', 'twitter.com',
   'ziprecruiter.com', 'naukri.com', 'jobstreet.com', 'wellfound.com', 'monster.com'];
-const careerPath = /(?:^|[/._-])(?:careers?|jobs?|recruitment|talent|employment|work-with-us|join-us)(?:$|[/._-])/i;
-const careerNavigation = /\b(?:careers?|jobs?|open positions?|join (?:us|our team)|work (?:with|for) us)\b/i;
+const careerPath = /(?:^|[/._-])(?:careers?|jobs?|recruitment|employment|work-with-us|join-us|karriere|karriera|carriere|emploi|empleos|trabaja-con-nosotros|vagas|vacatures|stellenangebote|recruit|saiyo)(?:$|[/._-])/i;
+const careerNavigation = /\b(?:careers?|jobs?|open positions?|job openings?|view vacancies|we.re hiring|karriere|offres d.emploi|join (?:us|our team)|work (?:with|for) us)\b/i;
 const familiarSiteAliases = ['', 'www.', 'careers.', 'career.', 'jobs.', 'job.', 'work.', 'recruiting.', 'join.'];
 
 function discoveryError(message, status) {
@@ -142,7 +142,7 @@ function addUrl(links, page, value, label) {
   } catch { /* Unsupported links are not fetched. */ }
 }
 
-function discoveryLinks(html, page) {
+export function discoveryLinks(html, page) {
   const links = new Map();
   const content = html.replace(/<!--[\s\S]*?-->/g, '');
   for (const anchor of content.matchAll(/<a\b([^>]{0,2400})>([\s\S]{0,2000}?)<\/a\s*>/gi)) {
@@ -162,7 +162,7 @@ function careerRelated(url, label = '') {
   return careerNavigation.test(label) || careerPath.test(url.pathname) || /^(?:careers?|jobs?|recruiting)\./i.test(url.hostname) || url.hostname.endsWith('.jobs');
 }
 
-function noDiscovery(response, html) {
+export function noDiscovery(response, html) {
   const blocked = (directive) => /(?:^|[\s,:;])(?:noindex|none)(?=$|[\s,;])/i.test(directive);
   if (blocked(response.headers.get('x-robots-tag') || '')) return true;
   for (const meta of html.matchAll(/<meta\b[^>]{0,1000}>/gi)) {
@@ -175,7 +175,7 @@ function noDiscovery(response, html) {
 
 async function htmlPage(url, options) {
   const response = await (options.fetchPage || fetchRobotsAllowed)(url.href, {
-    signal: options.signal, allowedHosts: options.allowedHosts, headers: { accept: 'text/html' }
+    signal: options.signal, allowedHosts: options.allowedHosts, onExternalRedirect: options.onExternalRedirect, headers: { accept: 'text/html' }
   });
   if (response.status === 429 || response.status >= 500) throw new PublicFetchError('The company website is temporarily unavailable.', 'RATE_LIMITED');
   if (!response.ok || !/(?:text\/html|application\/xhtml\+xml)/i.test(response.headers.get('content-type') || '')) return null;
@@ -209,6 +209,7 @@ export async function discoverOfficialSource(name, company, options = {}) {
   const visited = new Set();
   let transientError;
   for (const candidate of candidates) {
+    options.signal?.throwIfAborted();
     const input = companySite(candidate, blocked);
     if (!input || visited.size >= 3) continue;
     const root = companyRoot(input.hostname);
@@ -216,6 +217,12 @@ export async function discoverOfficialSource(name, company, options = {}) {
     visited.add(root);
     const allowedHosts = new Set([input.hostname, ...familiarSiteAliases.map((prefix) => `${prefix}${root}`)]);
     const home = new URL(input.origin);
+    // A failed DNS lookup can mean only the www or bare form is available.
+    // Retry the alternate form on a later cycle with the same identity and robots checks.
+    if (knownSite && company.lastError?.includes('ENOTFOUND') && company.failureCount % 2 === 1 &&
+        (input.hostname === root || input.hostname === 'www.' + root)) {
+      home.hostname = input.hostname === root ? 'www.' + root : root;
+    }
     try {
       const status = await examineCompanySite(name, home, input, !!knownSite, { ...options, allowedHosts });
       if (status) return status;
@@ -243,21 +250,33 @@ async function examineCompanySite(name, home, searchResult, fromDirectory, optio
   }
   let unsupported = links.map(({ url }) => ({ url, provider: identifyCareerProvider(url.href) })).find(({ provider }) => provider);
   let careersPage;
-  for (const url of [...candidates.values()].slice(0, 2)) {
+  let careerContent;
+  const priority = url => /(?:^|[./_-])(?:careers?|jobs?)(?:$|[./_-])/i.test(url.hostname + url.pathname) ? 0 : 1;
+  for (const url of [...candidates.values()].sort((a, b) => priority(a) - priority(b)).slice(0, 2)) {
     let page;
-    try { page = url.href === site.url.href ? site : await htmlPage(url, options); }
-    catch (error) {
-      if (error.code === 'ROBOTS_DISALLOWED') continue;
+    let redirectBoard;
+    try {
+      page = url.href === site.url.href ? site : await htmlPage(url, {
+        ...options, onExternalRedirect: destination => { redirectBoard = identifyCareerBoard(destination.href); },
+      });
+    } catch (error) {
+      if (error.code === 'INVALID_DESTINATION' && redirectBoard) {
+        return { status: 'verified', website, careers_url: redirectBoard.careerUrl,
+          detected_provider: redirectBoard.provider, source: redirectBoard };
+      }
+      if (['ROBOTS_DISALLOWED', 'INVALID_DESTINATION'].includes(error.code) || careerContent) continue;
       throw error;
     }
     if (!page) continue;
     careersPage ||= page.url.href;
+    careerContent ||= page;
     const careerLinks = [{ url: page.url }, ...discoveryLinks(page.html, page.url)];
     const board = careerLinks.map(({ url: link }) => identifyCareerBoard(link.href)).find(Boolean);
     if (board) return { status: 'verified', website, careers_url: board.careerUrl, detected_provider: board.provider, source: board };
     unsupported ||= careerLinks.map(({ url: link }) => ({ url: link, provider: identifyCareerProvider(link.href) })).find(({ provider }) => provider);
   }
   if (unsupported || careersPage) return {
+    ...(options.includeCareerPage && careerContent ? { page: careerContent } : {}),
     status: 'unsupported', website, careers_url: careersPage || unsupported.url.href,
     detected_provider: unsupported?.provider || 'custom',
     message: 'Official career page found. An authorized public connector could not be verified.'

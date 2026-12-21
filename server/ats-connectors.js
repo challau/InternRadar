@@ -3,7 +3,7 @@ import {SaxesParser} from 'saxes';
 const BOARD_ID = /^[a-z0-9_][a-z0-9_.-]{0,199}$/i;
 const SUBDOMAIN = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/i;
 const USER_AGENT = 'InternRadar/1.0';
-const MAX_RESPONSE_BYTES = 12 * 1024 * 1024;
+const MAX_RESPONSE_BYTES = 24 * 1024 * 1024;
 const MAX_PAGES = 100;
 const PAGE_SIZE = 100;
 const ATS_HOSTS = new Map([
@@ -62,7 +62,7 @@ export function identifyCareerProvider(value) {
   if (!host) return null;
   if (ATS_HOSTS.has(host)) return ATS_HOSTS.get(host);
   if (tenantAt(host, 'recruitee.com')) return 'recruitee';
-  if (tenantAt(host, 'workable.com')) return 'workable';
+  if (!['resources.workable.com', 'jobs.workable.com'].includes(host) && tenantAt(host, 'workable.com')) return 'workable';
   if (host.endsWith('.myworkdayjobs.com') || host.endsWith('.myworkdaysite.com')) return 'workday';
   if (host.endsWith('.icims.com')) return 'icims';
   if (host.endsWith('.successfactors.com') || host.endsWith('.successfactors.eu') ||
@@ -108,7 +108,7 @@ export function identifyCareerBoard(value) {
       break;
     case 'workable':
       boardId = tenantAt(url.hostname, 'workable.com') || path[0];
-      if (['j', 'job', 'jobs', 'api'].includes(boardId)) return null;
+      if (['j', 'job', 'jobs', 'api', 'resources', 'careers'].includes(boardId)) return null;
       careerUrl = `https://apply.workable.com/${boardId}/`;
       break;
     default:
@@ -162,7 +162,7 @@ export function officialApplicationURL(source, value) {
             path[3] === 'publication' && Boolean(path[4])));
       break;
     case 'recruitee':
-      official = host === careerHost && first === 'o' && Boolean(second);
+      official = (host === careerHost || (websiteHost && (host === websiteHost || host.endsWith('.' + websiteHost)))) && first === 'o' && Boolean(second);
       break;
     case 'workable':
       official = (host === 'apply.workable.com' &&
@@ -472,7 +472,15 @@ const adapters = {
   greenhouse: {
     async load(source, read) {
       const eu = new URL(source.career_url).hostname.includes('.eu.');
-      const payload = await read(`https://boards-api${eu ? '.eu' : ''}.greenhouse.io/v1/boards/${encodeURIComponent(source.board_id)}/jobs?content=true`);
+      const path = '/v1/boards/' + encodeURIComponent(source.board_id) + '/jobs?content=true';
+      let payload;
+      try {
+        payload = await read('https://boards-api' + (eu ? '.eu' : '') + '.greenhouse.io' + path);
+      } catch (error) {
+        // EU-hosted job links can still use Greenhouse's global public API.
+        if (!eu || !['ENOTFOUND', 'EAI_AGAIN'].includes(error.cause?.code)) throw error;
+        payload = await read('https://boards-api.greenhouse.io' + path);
+      }
       return completeList(payload?.jobs, payload?.meta?.total, 'Greenhouse');
     },
     map:mapGreenhouse

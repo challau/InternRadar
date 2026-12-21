@@ -15,6 +15,7 @@ export async function createServerApp({
   dataDir = path.join(root, 'data'),
   statePath = path.join(root, '.radar/state.json'),
   enableMonitor = true,
+  deferMonitor = false,
   enableFrontend = true,
 } = {}) {
   const store = await createLocalStore({ dataDir, statePath });
@@ -22,7 +23,7 @@ export async function createServerApp({
   app.disable('x-powered-by');
   app.use(express.json({ limit: '1mb' }));
 
-  const monitor = enableMonitor ? startHourlyMonitor(store) : null;
+  const monitor = enableMonitor ? startHourlyMonitor(store, { deferMonitor }) : null;
   app.use('/api', createLocalApiRouter({ store, monitor }));
   app.use('/api', (_req, res) => res.status(404).json({ error: 'API route not found.' }));
   app.use(apiErrorHandler);
@@ -43,43 +44,23 @@ export async function createServerApp({
   return { app, store, monitor };
 }
 
-function listenWithFallback(app, host, preferredPort, strictPort) {
-  const tryListen = (port) =>
-    new Promise((resolve, reject) => {
-      const server = app.listen(port, host, () => resolve(server));
-      server.once('error', reject);
-    });
-
-  return (async () => {
-    try {
-      return await tryListen(preferredPort);
-    } catch (error) {
-      if (error.code !== 'EADDRINUSE' || strictPort) throw error;
-      for (let candidate = preferredPort + 1; candidate <= preferredPort + 15; candidate++) {
-        try {
-          return await tryListen(candidate);
-        } catch (err) {
-          if (err.code !== 'EADDRINUSE') throw err;
-        }
-      }
-      return tryListen(0);
-    }
-  })();
-}
-
 const isMain = process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
 if (isMain) {
-  const host = process.env.HOST || '127.0.0.1';
-  const strictPort = Boolean(process.env.PORT);
+  const host = '127.0.0.1';
   const preferredPort = Number(process.env.PORT || 4317);
 
-  const { app, store, monitor } = await createServerApp();
-  const server = await listenWithFallback(app, host, preferredPort, strictPort);
+  // Only start work after acquiring the listening port, avoiding two writers on restart.
+  const { app, store, monitor } = await createServerApp({ deferMonitor: true });
+  const server = await new Promise((resolve, reject) => {
+    const listener = app.listen(preferredPort, host, () => resolve(listener));
+    listener.once('error', reject);
+  });
+  monitor.start();
   const address = server.address();
   const port = typeof address === 'object' && address ? address.port : preferredPort;
 
-  console.log(`InternRadar running at http://${host === '0.0.0.0' ? '127.0.0.1' : host}:${port}`);
-  console.log(`Loaded ${store.companies.length.toLocaleString()} companies · Hourly monitoring active`);
+  console.log(`InternRadar running at http://${host}:${port}`);
+  console.log(`Loaded ${store.companies.length.toLocaleString()} companies · Local scheduler ready`);
 
   const shutdown = async () => {
     await monitor?.stop();

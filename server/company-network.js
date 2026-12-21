@@ -1,5 +1,7 @@
 import { lookup } from 'node:dns/promises';
 import { request } from 'node:https';
+import { gunzip } from 'node:zlib';
+import { promisify } from 'node:util';
 import { BlockList, isIP } from 'node:net';
 import { setTimeout as delay } from 'node:timers/promises';
 
@@ -52,8 +54,10 @@ export function isPublicAddress(address) {
   return family === 6 && globalIpv6.check(address, 'ipv6') && !denied.check(address, 'ipv6');
 }
 
-function abortable(promise, signal) {
+function abortable(start, signal) {
+  // Never create a DNS promise after cancellation. Its rejection would have no handler.
   signal.throwIfAborted();
+  const promise = Promise.resolve(start());
   return new Promise((resolve, reject) => {
     const onAbort = () => reject(signal.reason);
     signal.addEventListener('abort', onAbort, { once: true });
@@ -76,10 +80,23 @@ async function waitForHost(host, intervalMs, signal) {
   if (wait) await delay(wait, undefined, { signal });
 }
 
+const decompress = promisify(gunzip);
+
+export async function decodePage(body, encoding, maxBytes) {
+  if (body.length > maxBytes) throw new PublicFetchError('Site response exceeds the size limit.', 'UNUSABLE_RESPONSE');
+  if (!encoding || encoding === 'identity') return body;
+  if (encoding === 'gzip') {
+    try { return await decompress(body, { maxOutputLength: maxBytes }); }
+    catch { throw new PublicFetchError('Invalid or oversized compressed page.', 'UNUSABLE_RESPONSE'); }
+  }
+  throw new PublicFetchError('Unsupported page encoding.', 'UNUSABLE_RESPONSE');
+}
+
 function requestUrl(url, pin, { signal, maxBytes, headers }) {
   return new Promise((resolve, reject) => {
     const req = request(url, {
       agent: false,
+      maxHeaderSize: 65536,
       family: pin.family,
       signal,
       lookup: (_hostname, options, callback) => {
@@ -88,11 +105,16 @@ function requestUrl(url, pin, { signal, maxBytes, headers }) {
       },
       headers: {
         accept: new Headers(headers).get('accept') || 'text/html, application/json, text/plain',
-        'accept-encoding': 'identity',
+        'accept-encoding': 'gzip',
         'user-agent': USER_AGENT
       }
     }, (incoming) => {
       const status = incoming.statusCode;
+      if (!Number.isInteger(status) || status < 200 || status > 599) {
+        incoming.destroy();
+        reject(new PublicFetchError('Invalid HTTP status.', 'UNUSABLE_RESPONSE'));
+        return;
+      }
       const responseHeaders = new Headers();
       for (const name of ['content-type', 'location', 'retry-after', 'x-robots-tag']) {
         if (incoming.headers[name]) responseHeaders.set(name, incoming.headers[name]);
@@ -107,8 +129,7 @@ function requestUrl(url, pin, { signal, maxBytes, headers }) {
         respond(null);
         return;
       }
-      if (Number(incoming.headers['content-length']) > maxBytes ||
-          (incoming.headers['content-encoding'] && incoming.headers['content-encoding'] !== 'identity')) {
+      if (Number(incoming.headers['content-length']) > maxBytes) {
         incoming.destroy();
         reject(new PublicFetchError('Site returned an unsupported or oversized response.', 'UNUSABLE_RESPONSE'));
         return;
@@ -124,7 +145,10 @@ function requestUrl(url, pin, { signal, maxBytes, headers }) {
         }
         chunks.push(chunk);
       });
-      incoming.on('end', () => respond(Buffer.concat(chunks, received)));
+      incoming.on('end', () => {
+        decodePage(Buffer.concat(chunks, received), incoming.headers['content-encoding'], maxBytes)
+          .then(respond).catch(reject);
+      });
     });
     req.on('error', reject);
     req.end();
@@ -141,11 +165,12 @@ export async function fetchPublicUrl(input, options = {}) {
     : AbortSignal.timeout(timeoutMs);
   let url = parsePublicUrl(input);
   for (let hop = 0; hop <= 5; hop++) {
+    signal.throwIfAborted();
     if (allowedHosts && !allowedHosts.has(url.hostname)) {
       throw new PublicFetchError('The destination is outside the allowed host list.', 'INVALID_DESTINATION');
     }
     const crawlDelay = beforeRequest ? await beforeRequest(url, signal) : 0;
-    const records = await abortable(lookupHost(url.hostname, { all: true, verbatim: true }), signal);
+    const records = await abortable(() => lookupHost(url.hostname, { all: true, verbatim: true }), signal);
     if (!records.length || records.some(({ address }) => !isPublicAddress(address))) {
       throw new PublicFetchError('The site does not resolve exclusively to public addresses.', 'INVALID_DESTINATION');
     }
@@ -167,6 +192,11 @@ export async function fetchPublicUrl(input, options = {}) {
     const location = response.headers.get('location');
     if (!location) return response;
     url = parsePublicUrl(new URL(location, url));
+    // A career link may redirect straight to a hosted board. Report its location
+    // without making an outbound request to a host outside the employer list.
+    if (allowedHosts && !allowedHosts.has(url.hostname) && options.onExternalRedirect) {
+      options.onExternalRedirect(url);
+    }
   }
   throw new PublicFetchError('Site returned too many redirects.', 'UNUSABLE_RESPONSE');
 }
@@ -237,7 +267,7 @@ async function readRobots(url, options) {
   const cached = robotRules.get(url.origin);
   if (cached?.expires > Date.now()) return cached.rules;
   const response = await fetchPublicUrl(new URL('/robots.txt', url.origin), {
-    ...options, maxBytes: 512_000, headers: { accept: 'text/plain' }
+    ...options, onExternalRedirect: undefined, maxBytes: 512_000, headers: { accept: 'text/plain' }
   });
   if (![404, 410].includes(response.status) && !response.ok) {
     throw new PublicFetchError('The site’s robots policy could not be checked.', 'ROBOTS_UNAVAILABLE');

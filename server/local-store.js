@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { classifyEarlyCareerRole, scoreRoleMatch } from '../shared/early-career.js';
-import { identifyCareerBoard, parseCareerHttps } from './ats-connectors.js';
+import { identifyCareerBoard, identifyCareerProvider, parseCareerHttps } from './ats-connectors.js';
 import { normalizeCompanyName } from './company-discovery.js';
 
 export const HOURLY_INTERVAL_MINUTES = 60;
@@ -27,6 +27,14 @@ function safeHttps(value) {
   }
   const parsed = parseCareerHttps(candidate);
   return parsed ? parsed.href : null;
+}
+
+// A recruiting platform root or social profile is not an employer site.
+function employerSite(value) {
+  const url = safeHttps(value);
+  if (!url || identifyCareerProvider(url)) return null;
+  const host = new URL(url).hostname;
+  return /(^|\.)(linkedin\.com|outscal\.com|bit\.ly|linktr\.ee|docs\.google\.com|facebook\.com|instagram\.com|twitter\.com|x\.com|jobvite\.com|join\.com|expertia\.ai)$/.test(host) ? null : url;
 }
 
 function buildSeedMap(seedPath) {
@@ -73,7 +81,11 @@ function loadBundledDirectory(companiesPath, seedPath) {
     seenNames.add(key);
 
     const seed = seedMap.get(key);
-    const careerUrl = safeHttps(seed?.careerUrl || parsed.careerUrl);
+    const listed = safeHttps(parsed.website);
+    const direct = listed && identifyCareerBoard(listed);
+    const brand = value => value.toLowerCase().replace(/[^a-z0-9]/g, '');
+    const matched = direct && brand(direct.boardId) === brand(name) ? direct.careerUrl : null;
+    const careerUrl = safeHttps(seed?.careerUrl || parsed.careerUrl || matched);
     const identified = careerUrl ? identifyCareerBoard(careerUrl) : null;
     const provider = seed?.provider || identified?.provider || null;
     const boardId = seed?.boardId || identified?.boardId || null;
@@ -83,7 +95,7 @@ function loadBundledDirectory(companiesPath, seedPath) {
       id: slugId(name, seq++),
       name,
       country: parsed.country || (parsed.indiaWatchlist ? 'India' : null),
-      website: safeHttps(parsed.website) || seed?.website || null,
+      website: employerSite(listed) || seed?.website || null,
       careersUrl: resolvedCareerUrl,
       provider,
       boardId,
@@ -131,6 +143,7 @@ export async function createLocalStore({
   try {
     const savedRaw = await readFile(statePath, 'utf8');
     const saved = JSON.parse(savedRaw);
+    if (!Array.isArray(saved.companies) || !Array.isArray(saved.jobs)) throw new Error('Invalid local monitor state.');
     if (typeof saved.monitoringEnabled === 'boolean') {
       monitoringEnabled = saved.monitoringEnabled;
     }
@@ -143,8 +156,18 @@ export async function createLocalStore({
         const key = savedCompany.name.trim().toLowerCase();
         const existing = companiesByKey.get(key) || companiesById.get(savedCompany.id);
         if (existing) {
-          existing.website = existing.website || safeHttps(savedCompany.website);
-          if (!existing.provider && savedCompany.provider && savedCompany.boardId) {
+          const savedWebsite = employerSite(savedCompany.website);
+          const rootHost = value => new URL(value).hostname.replace(/^www\./, '');
+          if (!existing.website || (savedWebsite && rootHost(existing.website) === rootHost(savedWebsite))) {
+            existing.website = savedWebsite || existing.website;
+          }
+          const replacement = savedCompany.replacedBoard && identifyCareerBoard(savedCompany.careersUrl);
+          if (replacement && replacement.boardId === savedCompany.boardId && replacement.provider === savedCompany.provider) {
+            existing.replacedBoard = true;
+            existing.provider = replacement.provider;
+            existing.boardId = replacement.boardId;
+            existing.careersUrl = replacement.careerUrl;
+          } else if (!existing.provider && savedCompany.provider && savedCompany.boardId && identifyCareerBoard(savedCompany.careersUrl)) {
             existing.provider = savedCompany.provider;
             existing.boardId = savedCompany.boardId;
             existing.careersUrl = safeHttps(savedCompany.careersUrl) || existing.careersUrl;
@@ -159,6 +182,19 @@ export async function createLocalStore({
           existing.nextCheckAt = savedCompany.nextCheckAt || null;
           existing.failureCount = Number(savedCompany.failureCount) || 0;
           existing.lastError = savedCompany.lastError || null;
+          existing.structuredCareers = !existing.provider && Boolean(savedCompany.structuredCareers);
+          existing.pageHash = savedCompany.pageHash || null;
+          existing.pageChangedAt = savedCompany.pageChangedAt || null;
+          if (!existing.provider && savedCompany.provider && !identifyCareerBoard(savedCompany.careersUrl)) {
+            existing.status = 'checked';
+            existing.careersUrl = null;
+            existing.nextCheckAt = null;
+          }
+          if (existing.provider && (!savedCompany.provider || existing.careersUrl !== savedCompany.careersUrl)) {
+            existing.status = 'pending_sync';
+            existing.nextCheckAt = existing.lastSuccessfulAt = existing.lastError = null;
+            existing.failureCount = 0;
+          }
         } else {
           const custom = {
             ...savedCompany,
@@ -190,8 +226,19 @@ export async function createLocalStore({
         jobsById.set(job.id, { ...job, roleType });
       }
     }
-  } catch {
-    // Fresh workspace state; initialized from bundled catalog.
+  } catch (error) {
+    // Never overwrite an unreadable state file with a fresh directory.
+    if (error.code !== 'ENOENT') throw error;
+  }
+
+  // Every enabled company gets a real due time, including the first pass.
+  const startup = new Date().toISOString();
+  for (const c of companies) {
+    if (!Number.isFinite(Date.parse(c.nextCheckAt))) c.nextCheckAt = startup;
+    if (!c.provider && !c.structuredCareers && c.status !== 'sync_failed' && c.lastCheckedAt) {
+      const due = Date.parse(c.lastCheckedAt) + HOUR_MS;
+      if (due < Date.parse(c.nextCheckAt)) c.nextCheckAt = new Date(due).toISOString();
+    }
   }
 
   let activeCheckCompany = null;
@@ -252,7 +299,7 @@ export async function createLocalStore({
     await mkdir(path.dirname(statePath), { recursive: true });
     const tmpPath = `${statePath}.${process.pid}.tmp`;
     const payload = JSON.stringify({
-      version: 1,
+      version: 2,
       monitoringEnabled,
       updatedAt: new Date().toISOString(),
       companies: companies.map((c) => ({
@@ -263,6 +310,7 @@ export async function createLocalStore({
         careersUrl: c.careersUrl,
         provider: c.provider,
         boardId: c.boardId,
+        replacedBoard: c.replacedBoard,
         indiaWatchlist: c.indiaWatchlist,
         category: c.category,
         monitoringEnabled: c.monitoringEnabled,
@@ -272,6 +320,9 @@ export async function createLocalStore({
         nextCheckAt: c.nextCheckAt,
         failureCount: c.failureCount,
         lastError: c.lastError,
+        structuredCareers: c.structuredCareers || false,
+        pageHash: c.pageHash,
+        pageChangedAt: c.pageChangedAt,
       })),
       jobs: [...jobsById.values()],
       activity,
@@ -287,7 +338,7 @@ export async function createLocalStore({
       persisting = persisting.then(writeStateNow).catch((err) => {
         console.error('Could not persist state:', err.message);
       });
-    }, 350);
+    }, 90_000);
     persistTimer.unref?.();
   }
 
@@ -317,6 +368,9 @@ export async function createLocalStore({
       lastSuccessfulAt: company.lastSuccessfulAt,
       nextCheckAt: company.nextCheckAt,
       lastError: company.lastError,
+      structuredCareers: company.structuredCareers || false,
+      pageChangedAt: company.pageChangedAt || null,
+      pageWatched: Boolean(company.pageHash),
       internshipCount: company.internshipCount,
       fresherCount: company.fresherCount,
       activeRoleCount: company.activeRoleCount,
@@ -324,6 +378,7 @@ export async function createLocalStore({
   }
 
   function getStatus() {
+    expireDeadlines();
     const now = Date.now();
     const hourAgo = now - HOUR_MS;
     let monitoredBoardsCount = 0;
@@ -331,10 +386,26 @@ export async function createLocalStore({
     let discoveredPortalsCount = 0;
     let companiesWithOpenings = 0;
     let nextBoardSyncAt = null;
+    let structuredCount = 0;
+
+    const coverage = { scheduled: 0, pending: 0, current: 0, overdue: 0, failed: 0, pageOnly: 0, unresolved: 0, disabled: 0 };
+    let websiteCount = 0;
 
     for (const company of companies) {
-      if (company.provider) {
-        monitoredBoardsCount++;
+      if (company.website) websiteCount++;
+      if (company.structuredCareers) structuredCount++;
+      if (company.monitoringEnabled) {
+        coverage.scheduled++;
+        if (company.status === 'sync_failed') coverage.failed++;
+        else if (company.status === 'monitored' && company.lastSuccessfulAt) {
+          if (Date.parse(company.lastSuccessfulAt) >= hourAgo) coverage.current++;
+          else coverage.overdue++;
+        } else if (company.status === 'careers_portal' && company.pageHash) coverage.pageOnly++;
+        else if (company.status === 'pending_sync' || !company.lastCheckedAt) coverage.pending++;
+        else coverage.unresolved++;
+      } else coverage.disabled++;
+      if (company.provider) monitoredBoardsCount++;
+      if (company.provider || company.structuredCareers) {
         if (company.nextCheckAt && (!nextBoardSyncAt || company.nextCheckAt < nextBoardSyncAt)) {
           nextBoardSyncAt = company.nextCheckAt;
         }
@@ -359,6 +430,10 @@ export async function createLocalStore({
       intervalMinutes: HOURLY_INTERVAL_MINUTES,
       totalCompanies: companies.length,
       monitoredBoardsCount,
+      structuredCount,
+      verifiedCount: coverage.current,
+      coverage,
+      websiteCount,
       checkedLastHourCount,
       discoveredPortalsCount,
       totalInternships,
@@ -372,17 +447,40 @@ export async function createLocalStore({
     };
   }
 
+  function expireDeadlines(now = Date.now()) {
+    const affected = new Set();
+    for (const job of jobsById.values()) {
+      const source = companiesById.get(job.companyId);
+      if (job.status === 'active' && source?.status === 'sync_failed' && Date.parse(job.lastVerifiedAt) < now - 6 * HOUR_MS) {
+        job.status = 'unconfirmed';
+        affected.add(job.companyId);
+      }
+      if ((job.status === 'active' || job.status === 'unconfirmed') && job.deadline && Date.parse(job.deadline) <= now) {
+        job.status = 'expired';
+        affected.add(job.companyId);
+      }
+    }
+    for (const id of affected) recomputeCompanyCounts(id);
+    if (affected.size) schedulePersist();
+  }
+
   function queryRoles({
     q = '',
     roleType = 'all',
     companyId = '',
     workMode = 'all',
+    country = '',
+    status = 'active',
+    group = '',
     page = 1,
     limit = 24,
   } = {}) {
+    expireDeadlines();
     const cleanQuery = String(q || '').trim().slice(0, 160);
     const cleanType = ['internship', 'fresher'].includes(roleType) ? roleType : 'all';
     const cleanMode = ['remote', 'hybrid', 'onsite'].includes(workMode) ? workMode : 'all';
+    const cleanCountry = String(country || '').trim().toLowerCase();
+    const requestedStatus = status === 'closed' ? 'closed' : 'active';
     const parsedPage = Math.max(1, Number.parseInt(page, 10) || 1);
     const parsedLimit = Math.min(100, Math.max(1, Number.parseInt(limit, 10) || 24));
 
@@ -391,11 +489,14 @@ export async function createLocalStore({
     let fresherTotal = 0;
 
     for (const job of jobsById.values()) {
-      if (job.status !== 'active') continue;
+      if (requestedStatus === 'closed' ? !['closed', 'expired'].includes(job.status) : job.status !== 'active') continue;
       if (companyId && job.companyId !== companyId) continue;
+      if (cleanCountry === 'india') {
+        if (!/\b(?:india|bengaluru|bangalore|gurugram|gurgaon|noida|mumbai|pune|hyderabad|chennai|kolkata|new delhi|ahmedabad|kochi|coimbatore|navi mumbai)\b/i.test([job.country, job.location].join(' ')) && job.country !== 'IN') continue;
+      } else if (cleanCountry && ![job.country, job.location].some(value => String(value || '').toLowerCase().includes(cleanCountry))) continue;
       if (cleanMode !== 'all' && job.workMode !== cleanMode) continue;
 
-      const score = scoreRoleMatch(job, cleanQuery);
+      const score = scoreRoleMatch(group === 'company' ? { ...job, description: '' } : job, cleanQuery);
       if (score <= 0) continue;
 
       if (job.roleType === 'internship') internshipTotal++;
@@ -416,6 +517,21 @@ export async function createLocalStore({
     });
 
     const total = matchedBeforeType.length;
+    if (group === 'company') {
+      const groups = new Map();
+      for (const { job } of matchedBeforeType) {
+        const company = companiesById.get(job.companyId);
+        if (!company) continue;
+        if (!groups.has(company.id)) groups.set(company.id, { ...compactCompany(company), roles: [] });
+        const { id, title, roleType, location, deadline, applyUrl, lastVerifiedAt, firstSeenAt } = job;
+        groups.get(company.id).roles.push({ id, title, roleType, location, deadline, applyUrl, lastVerifiedAt, firstSeenAt });
+      }
+      const items = [...groups.values()].sort((a, b) => a.name.localeCompare(b.name));
+      return {
+        items: items.slice((parsedPage - 1) * parsedLimit, parsedPage * parsedLimit),
+        total: items.length, roleTotal: total, page: parsedPage, pageSize: parsedLimit,
+      };
+    }
     const start = (parsedPage - 1) * parsedLimit;
     const items = matchedBeforeType.slice(start, start + parsedLimit).map(({ job }) => job);
 
@@ -458,6 +574,7 @@ export async function createLocalStore({
     page = 1,
     limit = 60,
   } = {}) {
+    expireDeadlines();
     const needle = String(q || '').trim().toLowerCase().slice(0, 120);
     const loadAll = String(limit).toLowerCase() === 'all';
     const parsedPage = Math.max(1, Number.parseInt(page, 10) || 1);
@@ -466,7 +583,7 @@ export async function createLocalStore({
     const filtered = [];
     for (const c of companies) {
       if (filter === 'with_openings' && c.activeRoleCount <= 0) continue;
-      if (filter === 'monitored' && !c.provider) continue;
+      if (filter === 'monitored' && (c.status !== 'monitored' || !c.lastSuccessfulAt || Date.parse(c.lastSuccessfulAt) < Date.now() - HOUR_MS)) continue;
       if (filter === 'india' && !c.indiaWatchlist && (c.country || '').toLowerCase() !== 'india') continue;
       if (needle) {
         const hay = `${c.name} ${c.country || ''} ${c.category || ''}`.toLowerCase();
@@ -502,6 +619,7 @@ export async function createLocalStore({
   }
 
   function getCompany(id) {
+    expireDeadlines();
     const company = companiesById.get(String(id || ''));
     if (!company) return null;
     const roles = [];
@@ -549,6 +667,8 @@ export async function createLocalStore({
     if (company) {
       if (website && !company.website) company.website = website;
       if (board) {
+        company.replacedBoard = true;
+        company.structuredCareers = false;
         company.provider = board.provider;
         company.boardId = board.boardId;
         company.careersUrl = board.careerUrl;
@@ -594,7 +714,7 @@ export async function createLocalStore({
     return compactCompany(company);
   }
 
-  function reconcileCompanyJobs(companyId, rawRecords, checkedAt = new Date().toISOString()) {
+  function reconcileCompanyJobs(companyId, rawRecords, checkedAt = new Date().toISOString(), { complete = true } = {}) {
     const company = companiesById.get(companyId);
     if (!company) return null;
 
@@ -637,15 +757,15 @@ export async function createLocalStore({
         category: rec.job_category,
         workMode: rec.work_mode || 'unknown',
         location: rec.location_text || [rec.city, rec.state, rec.country].filter(Boolean).join(', ') || 'Not specified',
-        country: rec.country || company.country || null,
+        country: rec.country || null,
         salaryText: rec.salary_text || null,
         graduationYear: rec.graduation_year || null,
         postedAt: rec.posted_at || null,
         deadline: rec.application_deadline || null,
         applyUrl: rec.application_url,
-        sourcePlatform: company.provider,
+        sourcePlatform: company.provider || 'official website',
         description,
-        status: 'active',
+        status: rec.application_deadline && Date.parse(rec.application_deadline) <= Date.parse(checkedAt) ? 'expired' : 'active',
         firstSeenAt: prev?.firstSeenAt || checkedAt,
         lastVerifiedAt: checkedAt,
         changeStatus: null,
@@ -655,7 +775,7 @@ export async function createLocalStore({
         nextJob.changeStatus = 'new';
         added++;
       } else {
-        const changed = prev.title !== nextJob.title || prev.location !== nextJob.location || prev.applyUrl !== nextJob.applyUrl;
+        const changed = prev.status !== nextJob.status || prev.title !== nextJob.title || prev.location !== nextJob.location || prev.applyUrl !== nextJob.applyUrl || prev.deadline !== nextJob.deadline;
         if (changed) {
           nextJob.changeStatus = 'updated';
           updated++;
@@ -668,12 +788,20 @@ export async function createLocalStore({
 
     for (const [extId, prev] of existingForCompany.entries()) {
       if (!nextIds.has(extId) && prev.status === 'active') {
-        jobsById.delete(prev.id);
+        if (!complete) {
+          // A page or partial feed cannot prove a closure. Hide missing rows until reconfirmed.
+          prev.status = 'unconfirmed';
+          continue;
+        }
+        prev.status = 'closed';
+        prev.closedAt = checkedAt;
+        prev.changeStatus = 'closed';
         closed++;
       }
     }
 
     company.status = 'monitored';
+    company.structuredCareers = !company.provider;
     company.lastCheckedAt = checkedAt;
     company.lastSuccessfulAt = checkedAt;
     company.nextCheckAt = new Date(Date.parse(checkedAt) + HOURLY_INTERVAL_MINUTES * 60_000).toISOString();
@@ -706,13 +834,42 @@ export async function createLocalStore({
     const company = companiesById.get(companyId);
     if (!company) return;
     company.lastCheckedAt = checkedAt;
-    if (result?.website && !company.website) {
+    if (company.structuredCareers && !result?.source) {
+      // A lost structured source is not evidence of closure or continued availability.
+      for (const job of jobsById.values()) {
+        if (job.companyId === companyId && job.status === 'active') job.status = 'unconfirmed';
+      }
+      recomputeCompanyCounts(companyId);
+    }
+    if (result?.pageHash) {
+      if (company.pageHash && company.pageHash !== result.pageHash) {
+        company.pageChangedAt = checkedAt;
+        pushActivity('page_changed', company, 'Career page changed');
+      }
+      company.pageHash = result.pageHash;
+    }
+    if (result?.website && (!company.website || company.lastError?.includes('ENOTFOUND'))) {
       company.website = safeHttps(result.website) || company.website;
     }
-    if (result?.careers_url) {
+    if (result?.careers_url && !result.source) {
       company.careersUrl = safeHttps(result.careers_url) || company.careersUrl;
     }
+    company.failureCount = 0;
+    company.structuredCareers = false;
     if (result?.source) {
+      const owner = companies.find(c => c.id !== company.id && c.provider === result.source.provider &&
+        c.boardId?.toLowerCase() === result.source.boardId.toLowerCase());
+      if (owner) {
+        company.status = company.provider ? 'sync_failed' : 'checked';
+        company.lastError = 'This board is already linked to ' + owner.name;
+        company.nextCheckAt = new Date(Date.parse(checkedAt) + HOUR_MS).toISOString();
+        schedulePersist();
+        return;
+      }
+      if (company.provider) {
+        company.replacedBoard = true;
+        company.lastSuccessfulAt = null;
+      }
       company.provider = result.source.provider;
       company.boardId = result.source.boardId;
       company.careersUrl = result.source.careerUrl;
@@ -722,56 +879,42 @@ export async function createLocalStore({
       pushActivity('discovered', company, `Detected ${result.source.provider} board (${result.source.boardId})`);
     } else if (result?.status === 'unsupported') {
       company.status = 'careers_portal';
-      company.nextCheckAt = new Date(Date.parse(checkedAt) + HOURLY_INTERVAL_MINUTES * 60_000).toISOString();
+      if (!result.pageHash) company.pageHash = null;
+      company.nextCheckAt = new Date(Date.parse(checkedAt) + HOUR_MS).toISOString();
       company.lastError = null;
     } else {
       company.status = 'checked';
-      company.nextCheckAt = new Date(Date.parse(checkedAt) + HOURLY_INTERVAL_MINUTES * 60_000).toISOString();
-      company.lastError = null;
+      company.nextCheckAt = new Date(Date.parse(checkedAt) + HOUR_MS).toISOString();
+      company.lastError = result?.message || 'No verified job source yet.';
     }
     schedulePersist();
   }
 
-  function dueBoardCompanies(nowMs = Date.now(), limit = 4) {
+  // Known feeds and structured pages have reserved capacity independent of discovery.
+  function dueCompanies(feeds, nowMs, limit, busy) {
     const due = [];
     for (const c of companies) {
-      if (!c.monitoringEnabled || !c.provider || !c.boardId) continue;
-      if (!c.nextCheckAt || Date.parse(c.nextCheckAt) <= nowMs) {
-        due.push(c);
-      }
+      if (!c.monitoringEnabled || busy?.has(c.id)) continue;
+      if (Boolean((c.provider && c.boardId) || c.structuredCareers) !== feeds) continue;
+      if (!c.nextCheckAt || Date.parse(c.nextCheckAt) <= nowMs) due.push(c);
     }
-    due.sort((a, b) => {
-      const aNext = a.nextCheckAt ? Date.parse(a.nextCheckAt) : 0;
-      const bNext = b.nextCheckAt ? Date.parse(b.nextCheckAt) : 0;
-      return aNext - bNext;
-    });
+    due.sort((a, b) => (a.nextCheckAt || '').localeCompare(b.nextCheckAt || '') ||
+      Number(b.indiaWatchlist) - Number(a.indiaWatchlist));
     return due.slice(0, limit);
   }
 
-  function dueDiscoveryCompanies(nowMs = Date.now(), limit = 6) {
-    const due = [];
-    for (const c of companies) {
-      if (!c.monitoringEnabled || c.provider || !c.website) continue;
-      if (!c.nextCheckAt || Date.parse(c.nextCheckAt) <= nowMs) {
-        due.push(c);
-      }
-    }
-    due.sort((a, b) => {
-      const aChecked = a.lastCheckedAt ? Date.parse(a.lastCheckedAt) : 0;
-      const bChecked = b.lastCheckedAt ? Date.parse(b.lastCheckedAt) : 0;
-      if (aChecked !== bChecked) return aChecked - bChecked;
-      const aIndia = a.indiaWatchlist ? 1 : 0;
-      const bIndia = b.indiaWatchlist ? 1 : 0;
-      if (bIndia !== aIndia) return bIndia - aIndia;
-      return a.name.localeCompare(b.name);
-    });
-    return due.slice(0, limit);
+  function dueBoardCompanies(now = Date.now(), limit = 4, busy) {
+    return dueCompanies(true, now, limit, busy);
+  }
+
+  function dueDiscoveryCompanies(now = Date.now(), limit = 6, busy) {
+    return dueCompanies(false, now, limit, busy);
   }
 
   function triggerBoardRefreshAll(nowIso = new Date().toISOString()) {
     let count = 0;
     for (const c of companies) {
-      if (c.provider && c.monitoringEnabled) {
+      if ((c.provider || c.structuredCareers) && c.monitoringEnabled) {
         c.nextCheckAt = nowIso;
         count++;
       }
@@ -792,6 +935,7 @@ export async function createLocalStore({
   }
 
   return {
+    get monitoringEnabled() { return monitoringEnabled; },
     get companies() {
       return companies;
     },
@@ -809,6 +953,7 @@ export async function createLocalStore({
     dueBoardCompanies,
     dueDiscoveryCompanies,
     triggerBoardRefreshAll,
+    expireDeadlines,
     setMonitoringEnabled,
     setActiveCheckCompany,
     flush,

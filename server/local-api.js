@@ -8,6 +8,7 @@ const gzipAsync = promisify(gzip);
 export function createLocalApiRouter({ store, monitor }) {
   const router = Router();
   const inFlightChecks = new Map();
+  const check = id => monitor?.check ? monitor.check(id) : checkCompanyNow(store, id);
 
   router.use((_req, res, next) => {
     res.set('Cache-Control', 'no-store');
@@ -26,7 +27,7 @@ export function createLocalApiRouter({ store, monitor }) {
   });
 
   router.get('/status', (_req, res) => {
-    res.json(store.getStatus());
+    res.json({ ...store.getStatus(), worker: monitor?.status?.() || null });
   });
 
   router.get('/roles', (req, res) => {
@@ -60,7 +61,7 @@ export function createLocalApiRouter({ store, monitor }) {
   router.post('/companies', async (req, res, next) => {
     try {
       const added = store.addOrConnectCompany(req.body || {});
-      const checked = await checkCompanyNow(store, added.id).catch(() => store.getCompany(added.id));
+      const checked = await check(added.id).catch(() => store.getCompany(added.id));
       res.status(201).json(checked || added);
     } catch (error) {
       if (error.status) return res.status(error.status).json({ error: error.message });
@@ -76,7 +77,7 @@ export function createLocalApiRouter({ store, monitor }) {
       }
       let task = inFlightChecks.get(id);
       if (!task) {
-        task = checkCompanyNow(store, id).finally(() => inFlightChecks.delete(id));
+        task = check(id).finally(() => inFlightChecks.delete(id));
         inFlightChecks.set(id, task);
       }
       const updated = await task;
@@ -93,7 +94,7 @@ export function createLocalApiRouter({ store, monitor }) {
       : !store.getStatus().monitoringEnabled;
     store.setMonitoringEnabled(enabled);
     if (enabled) void monitor?.runTick?.();
-    res.json(store.getStatus());
+    res.json({ ...store.getStatus(), worker: monitor?.status?.() || null });
   });
 
   router.post('/monitor/refresh', (_req, res) => {
