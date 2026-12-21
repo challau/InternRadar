@@ -180,6 +180,18 @@ test('local HTTP API serves status, companies, early-career roles, and company c
     const allCompanies = await fetch(`${baseUrl}/api/companies?limit=all`).then((r) => r.json());
     assert.equal(allCompanies.total, store.companies.length);
 
+    const coverage = await fetch(baseUrl + '/api/coverage.csv');
+    assert.equal(coverage.status, 200);
+    assert.match(coverage.headers.get('content-type'), /^text\/csv/);
+    assert.match(coverage.headers.get('content-disposition'), /internradar-coverage.csv/);
+    const csv = await coverage.text();
+    assert.equal(csv.split('\r\n').length, health.companies + 1);
+    assert.match(csv, /Job check in past 60s/);
+    assert.match(csv, /"'@ LOCUS"/);
+    const status = await fetch(baseUrl + '/api/status').then(r => r.json());
+    assert.equal(status.checks.successfulLastMinute, 0);
+    assert.equal(status.checks.everyMinute, null);
+
     const toggle = await fetch(`${baseUrl}/api/monitor/toggle`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },

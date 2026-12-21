@@ -1,6 +1,6 @@
 import { readWorkday, identifyWorkdayBoard } from './workday.js';
-import { collectPublicListings, officialApplicationURL } from './ats-connectors.js';
-import { discoverOfficialSource } from './company-discovery.js';
+import { collectLocalListings, officialApplicationURL } from './ats-connectors.js';
+import { discoverOfficialSource, localWebsiteCandidates } from './company-discovery.js';
 import { recordsFromListings } from './verified-monitor.js';
 import { readStructuredCareers, inspectCareerPage } from './structured-careers.js';
 
@@ -34,34 +34,37 @@ function normalizeRecordsSafely(source, rawListings, now) {
 }
 
 export async function syncCompanyBoard(store, company, options = {}) {
-  const now = options.now || new Date().toISOString();
+  const startedAt = options.now ? Date.parse(options.now) : Date.now();
+  const completed = () => options.now || new Date().toISOString();
   const source = buildSourceDescriptor(company);
   try {
     if (company.provider === 'workday') {
       const records = await readWorkday(company, options);
-      return store.reconcileCompanyJobs(company.id, records, options.now || new Date().toISOString(), { complete: false });
+      return store.reconcileCompanyJobs(company.id, records, completed(), { complete: false, startedAt });
     }
-    const rawListings = await collectPublicListings(source, {
+    const records = await collectLocalListings(source, {
       fetcher: options.fetcher,
+      now: options.now,
       requestTimeoutMs: options.requestTimeoutMs || 30_000,
       signal: options.signal ? AbortSignal.any([options.signal, AbortSignal.timeout(90_000)]) : AbortSignal.timeout(90_000),
-    });
-    const records = normalizeRecordsSafely(source, rawListings, now);
-    return store.reconcileCompanyJobs(company.id, records, options.now || new Date().toISOString(), { complete: !records.partial });
+    }, raw => normalizeRecordsSafely(source, raw, completed()));
+    return store.reconcileCompanyJobs(company.id, records, completed(), { complete: !records.partial, startedAt });
   } catch (error) {
     if (options.signal?.aborted) return { cancelled: true };
-    store.recordCompanyCheckFailure(company.id, error.message, error.retryAfterMs || 0, now);
+    store.recordCompanyCheckFailure(company.id, error.message, error.retryAfterMs || 0, completed());
     return { error: error.message };
   }
 }
 
 export async function checkCompanyWebsite(store, company, options = {}) {
-  const now = options.now || new Date().toISOString();
+  const startedAt = options.now ? Date.parse(options.now) : Date.now();
+  const completed = () => options.now || new Date().toISOString();
   try {
     if (company.structuredCareers && company.careersUrl) {
       const records = await readStructuredCareers(company, options);
+      if (options.signal?.aborted) return { cancelled: true };
       if (records !== null) {
-        store.reconcileCompanyJobs(company.id, records, now, { complete: false });
+        store.reconcileCompanyJobs(company.id, records, completed(), { complete: false, startedAt });
         return { status: 'structured' };
       }
     }
@@ -74,17 +77,11 @@ export async function checkCompanyWebsite(store, company, options = {}) {
         const { records } = page.inspection;
         return records === null ? 0 : records.length + 1;
       },
-      search: options.search || (async (name) => {
-        const label = name.toLowerCase().replace(/[^a-z0-9]/g, '');
-        const domains = company.indiaWatchlist ? ['in', 'com', 'io'] : ['com', 'io', 'in'];
-        if (label.length < 3 || label.length > 63) return [];
-        // Rotate starting domain so one slow destination cannot starve the others.
-        const offset = (company.failureCount || 0) % domains.length;
-        return [...domains.slice(offset), ...domains.slice(0, offset)].map(tld => `https://${label}.${tld}`);
-      }),
+      search: options.search || (async name => localWebsiteCandidates(name, company)),
       signal: options.signal ? AbortSignal.any([options.signal, AbortSignal.timeout(20_000)]) : AbortSignal.timeout(20_000),
     });
     if (options.signal?.aborted) return { cancelled: true };
+    const now = completed();
     if (company.provider && (!result.source || (result.source.provider === company.provider &&
         result.source.boardId.toLowerCase() === company.boardId.toLowerCase()))) {
       // Discovery cannot turn a dead board into a successful check. Try the original
@@ -96,7 +93,7 @@ export async function checkCompanyWebsite(store, company, options = {}) {
       const { records, pageHash } = result.page.inspection || inspectCareerPage(result.page, result.website);
       result.pageHash = pageHash;
       store.recordDiscoveryResult(company.id, result, now);
-      if (records !== null) store.reconcileCompanyJobs(company.id, records, now, { complete: false });
+      if (records !== null) store.reconcileCompanyJobs(company.id, records, now, { complete: false, startedAt });
     } else {
       store.recordDiscoveryResult(company.id, result, now);
       // The background scheduler owns feed concurrency. Manual checks wait for the first sync.
@@ -105,7 +102,7 @@ export async function checkCompanyWebsite(store, company, options = {}) {
     return result;
   } catch (error) {
     if (options.signal?.aborted) return { cancelled: true };
-    store.recordCompanyCheckFailure(company.id, error.message, error.retryAfterMs || 0, now);
+    store.recordCompanyCheckFailure(company.id, error.message, error.retryAfterMs || 0, completed());
     return { status: 'needs_review', error: error.message };
   }
 }
@@ -134,15 +131,26 @@ export function startHourlyMonitor(store, options = {}) {
   const stopController = new AbortController();
   const signal = stopController.signal;
   const capacity = {
-    feeds: Math.max(1, Math.min(8, options.boardConcurrency ?? 4)),
+    feeds: Math.max(1, Math.min(24, options.boardConcurrency ?? 24)),
     sites: options.discoveryBatchSize === 0 ? 0 : Math.max(1, Math.min(32, options.discoveryConcurrency ?? 28)),
   };
   const counts = { feeds: 0, sites: 0 };
+  // A slow paginated board or a queue behind one host's rate limit must
+  // leave slots for unrelated hosts. The HTTP reader also paces each host.
+  const providerLimits = new Map([
+    ['smartrecruiters', 2], ['workday', 3], ['structured', 4],
+    ['lever', 7], ['greenhouse', 5], ['ashby', 5],
+  ]);
+  const providerCounts = new Map();
+  let feeds = [];
+  let sites = [];
   let lastTickAt;
   let timer;
 
   function launch(company, lane) {
     if (running.has(company.id)) return running.get(company.id).task;
+    const provider = lane === 'feeds' ? company.provider || 'structured' : null;
+    if (provider) providerCounts.set(provider, (providerCounts.get(provider) || 0) + 1);
     counts[lane]++;
     const task = Promise.resolve().then(() => {
       if (signal.aborted) return;
@@ -153,11 +161,37 @@ export function startHourlyMonitor(store, options = {}) {
       if (!signal.aborted) store.recordCompanyCheckFailure(company.id, error.message);
     }).finally(() => {
       counts[lane]--;
+      if (provider) providerCounts.set(provider, providerCounts.get(provider) - 1);
       running.delete(company.id);
+      fill(lane);
       store.setActiveCheckCompany(running.values().next().value?.name);
     });
     running.set(company.id, { name: company.name, task });
     return task;
+  }
+
+  // Refill on completion from a bounded batch. Recheck eligibility because
+  // manual requests and discovery can change a queued company between ticks.
+  function fill(lane) {
+    if (signal.aborted || !store.monitoringEnabled) return;
+    const feed = lane === 'feeds';
+    const queue = feed ? feeds : sites;
+    const now = Date.now();
+    for (let i = 0; i < queue.length && counts[lane] < capacity[lane];) {
+      const c = queue[i];
+      if (!c.monitoringEnabled || running.has(c.id) || Date.parse(c.nextCheckAt) > now ||
+          Boolean((c.provider && c.boardId) || c.structuredCareers) !== feed) {
+        queue.splice(i, 1);
+        continue;
+      }
+      const provider = c.provider || 'structured';
+      if (feed && (providerCounts.get(provider) || 0) >= (providerLimits.get(provider) || 3)) {
+        i++;
+        continue;
+      }
+      queue.splice(i, 1);
+      launch(c, lane);
+    }
   }
 
   function runTick() {
@@ -166,11 +200,12 @@ export function startHourlyMonitor(store, options = {}) {
     store.expireDeadlines();
     if (!store.monitoringEnabled) return;
     const now = Date.now();
-    for (const [lane, due] of [['feeds', store.dueBoardCompanies], ['sites', store.dueDiscoveryCompanies]]) {
-      const available = capacity[lane] - counts[lane];
-      if (available <= 0) continue;
-      for (const company of due(now, available, running)) launch(company, lane);
+    feeds = store.dueBoardCompanies(now, Infinity, running);
+    if (sites.length < capacity.sites) {
+      sites = store.dueDiscoveryCompanies(now, capacity.sites * 4, running);
     }
+    fill('feeds');
+    fill('sites');
     store.setActiveCheckCompany(running.values().next().value?.name);
   }
 
@@ -189,6 +224,7 @@ export function startHourlyMonitor(store, options = {}) {
     start, runTick: tick,
     status: () => ({
       lastTickAt, activeFeeds: counts.feeds, activeDiscovery: counts.sites,
+      activeByProvider: Object.fromEntries(providerCounts),
       activeNames: [...running.values()].map(entry => entry.name),
     }),
     async check(id) {
@@ -197,6 +233,7 @@ export function startHourlyMonitor(store, options = {}) {
       else {
         const company = store.getCompanyRecord(id);
         if (!company) return null;
+        if (company.status === 'sync_failed' && Date.parse(company.nextCheckAt) > Date.now()) return store.getCompany(id);
         await launch(company, company.provider ? 'feeds' : 'sites');
       }
       const updated = store.getCompanyRecord(id);

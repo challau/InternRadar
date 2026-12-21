@@ -1,3 +1,4 @@
+import { createCheckHistory } from './check-history.js';
 import { readFileSync } from 'node:fs';
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import path from 'node:path';
@@ -164,7 +165,8 @@ export async function createLocalStore({
         if (existing) {
           const savedWebsite = employerSite(savedCompany.website);
           const rootHost = value => new URL(value).hostname.replace(/^www\./, '');
-          if (!existing.website || (savedWebsite && rootHost(existing.website) === rootHost(savedWebsite))) {
+          if (!existing.website || (savedWebsite && (savedCompany.recoveredWebsite || rootHost(existing.website) === rootHost(savedWebsite)))) {
+            existing.recoveredWebsite = Boolean(savedCompany.recoveredWebsite);
             existing.website = savedWebsite || existing.website;
           }
           const replacement = savedCompany.replacedBoard && identifyCareerBoard(savedCompany.careersUrl);
@@ -185,6 +187,7 @@ export async function createLocalStore({
           existing.status = savedCompany.status || existing.status;
           existing.lastCheckedAt = savedCompany.lastCheckedAt || null;
           existing.lastSuccessfulAt = savedCompany.lastSuccessfulAt || null;
+          existing.lastCheckPartial = savedCompany.lastCheckPartial;
           existing.nextCheckAt = savedCompany.nextCheckAt || null;
           existing.failureCount = Number(savedCompany.failureCount) || 0;
           existing.lastError = savedCompany.lastError || null;
@@ -247,6 +250,7 @@ export async function createLocalStore({
     }
   }
 
+  const checkHistory = createCheckHistory();
   let activeCheckCompany = null;
   let lastBoardSyncAt = null;
   let persistTimer = null;
@@ -317,12 +321,14 @@ export async function createLocalStore({
         provider: c.provider,
         boardId: c.boardId,
         replacedBoard: c.replacedBoard,
+        recoveredWebsite: c.recoveredWebsite,
         indiaWatchlist: c.indiaWatchlist,
         category: c.category,
         monitoringEnabled: c.monitoringEnabled,
         status: c.status,
         lastCheckedAt: c.lastCheckedAt,
         lastSuccessfulAt: c.lastSuccessfulAt,
+        lastCheckPartial: c.lastCheckPartial,
         nextCheckAt: c.nextCheckAt,
         failureCount: c.failureCount,
         lastError: c.lastError,
@@ -372,6 +378,7 @@ export async function createLocalStore({
       status: company.status,
       lastCheckedAt: company.lastCheckedAt,
       lastSuccessfulAt: company.lastSuccessfulAt,
+      lastCheckPartial: company.lastCheckPartial,
       nextCheckAt: company.nextCheckAt,
       lastError: company.lastError,
       structuredCareers: company.structuredCareers || false,
@@ -389,6 +396,10 @@ export async function createLocalStore({
     const hourAgo = now - HOUR_MS;
     let monitoredBoardsCount = 0;
     let checkedLastHourCount = 0;
+    let attemptedLastMinute = 0;
+    let successfulLastMinute = 0;
+    let successfulLastHour = 0;
+    let partialLastMinute = 0;
     let discoveredPortalsCount = 0;
     let companiesWithOpenings = 0;
     let nextBoardSyncAt = null;
@@ -402,9 +413,17 @@ export async function createLocalStore({
       if (company.structuredCareers) structuredCount++;
       if (company.monitoringEnabled) {
         coverage.scheduled++;
+        const checked = Date.parse(company.lastCheckedAt);
+        const verified = Date.parse(company.lastSuccessfulAt);
+        if (checked > now - POLL_MS && checked <= now) attemptedLastMinute++;
+        if (verified > hourAgo && verified <= now) successfulLastHour++;
+        if (verified > now - POLL_MS && verified <= now) {
+          successfulLastMinute++;
+          if (company.lastCheckPartial) partialLastMinute++;
+        }
         if (company.status === 'sync_failed') coverage.failed++;
         else if (company.status === 'monitored' && company.lastSuccessfulAt) {
-          if (Date.parse(company.lastSuccessfulAt) >= now - POLL_MS) coverage.current++;
+          if (verified > now - POLL_MS && verified <= now) coverage.current++;
           else coverage.overdue++;
         } else if (company.status === 'careers_portal' && company.pageHash) coverage.pageOnly++;
         else if (company.status === 'pending_sync' || !company.lastCheckedAt) coverage.pending++;
@@ -438,6 +457,7 @@ export async function createLocalStore({
       monitoredBoardsCount,
       structuredCount,
       verifiedCount: coverage.current,
+      checks: { attemptedLastMinute, successfulLastMinute, partialLastMinute, successfulLastHour, ...checkHistory.summary(now) },
       coverage,
       websiteCount,
       checkedLastHourCount,
@@ -734,7 +754,7 @@ export async function createLocalStore({
     return compactCompany(company);
   }
 
-  function reconcileCompanyJobs(companyId, rawRecords, checkedAt = new Date().toISOString(), { complete = true } = {}) {
+  function reconcileCompanyJobs(companyId, rawRecords, checkedAt = new Date().toISOString(), { complete = true, startedAt } = {}) {
     const company = companiesById.get(companyId);
     if (!company) return null;
 
@@ -823,8 +843,14 @@ export async function createLocalStore({
     company.status = 'monitored';
     company.structuredCareers = !company.provider;
     company.lastCheckedAt = checkedAt;
+    checkHistory.record(companyId, Date.parse(checkedAt), true);
     company.lastSuccessfulAt = checkedAt;
-    company.nextCheckAt = new Date(Date.parse(checkedAt) + POLL_MS).toISOString();
+    company.lastCheckPartial = !complete;
+    // Aim for successive starts one minute apart, skipping any missed slots.
+    const finished = Date.parse(checkedAt);
+    const start = Number.isFinite(startedAt) && startedAt <= finished ? startedAt : finished;
+    const periods = 1 + Math.floor((finished - start) / POLL_MS);
+    company.nextCheckAt = new Date(start + periods * POLL_MS).toISOString();
     company.failureCount = 0;
     company.lastError = null;
     lastBoardSyncAt = checkedAt;
@@ -839,11 +865,15 @@ export async function createLocalStore({
   function recordCompanyCheckFailure(companyId, message, retryAfterMs = 0, checkedAt = new Date().toISOString()) {
     const company = companiesById.get(companyId);
     if (!company) return;
+    checkHistory.record(companyId, Date.parse(checkedAt), false);
     company.failureCount = (company.failureCount || 0) + 1;
-    const backoffMinutes = Math.min(60, 5 * 2 ** Math.min(4, company.failureCount - 1));
+    // Retry a temporary connection failure quickly. Leave persistent missing
+    // boards and access restrictions on the slower discovery schedule.
+    const transient = /timeout|timed out|fetch failed|ECONNRESET|EAI_AGAIN|ETIMEDOUT|HTTP 5\d\d/i.test(message);
+    const backoffMinutes = Math.min(60, (transient ? 1 : 5) * 2 ** Math.min(6, company.failureCount - 1));
     const waitMs = Math.max(backoffMinutes * 60_000, Number.isFinite(retryAfterMs) ? retryAfterMs : 0);
     company.lastCheckedAt = checkedAt;
-    company.nextCheckAt = new Date(Date.parse(checkedAt) + waitMs).toISOString();
+    company.nextCheckAt = new Date(Math.min(Date.parse(checkedAt) + waitMs, 8.64e15)).toISOString();
     company.status = 'sync_failed';
     company.lastError = String(message || 'Could not synchronize feed.').slice(0, 300);
     pushActivity('failure', company, company.lastError);
@@ -854,6 +884,7 @@ export async function createLocalStore({
     const company = companiesById.get(companyId);
     if (!company) return;
     company.lastCheckedAt = checkedAt;
+    checkHistory.record(companyId, Date.parse(checkedAt), false);
     if (company.structuredCareers && !result?.source) {
       // A lost structured source is not evidence of closure or continued availability.
       for (const job of jobsById.values()) {
@@ -868,8 +899,12 @@ export async function createLocalStore({
       }
       company.pageHash = result.pageHash;
     }
-    if (result?.website && (!company.website || company.lastError?.includes('ENOTFOUND'))) {
-      company.website = safeHttps(result.website) || company.website;
+    if (result?.website && (!company.website || result.recoveredWebsite || company.lastError?.includes('ENOTFOUND'))) {
+      const website = employerSite(result.website);
+      if (website) {
+        company.website = website;
+        if (result.recoveredWebsite) company.recoveredWebsite = true;
+      }
     }
     if (result?.careers_url && !result.source) {
       company.careersUrl = safeHttps(result.careers_url) || company.careersUrl;
@@ -920,6 +955,21 @@ export async function createLocalStore({
     }
     due.sort((a, b) => (a.nextCheckAt || '').localeCompare(b.nextCheckAt || '') ||
       Number(b.indiaWatchlist) - Number(a.indiaWatchlist));
+    if (!feeds && due.length > limit) {
+      // Alternate confirmed careers pages with leads needing discovery. Neither
+      // group has to wait for the other to finish a full directory pass.
+      const pages = [], leads = [];
+      for (const c of due) {
+        (c.status === 'careers_portal' && c.pageHash ? pages : leads).push(c);
+        if (pages.length >= limit && leads.length >= limit) break;
+      }
+      const selected = [];
+      for (let i = 0; selected.length < limit && i < due.length; i++) {
+        if (leads[i]) selected.push(leads[i]);
+        if (pages[i] && selected.length < limit) selected.push(pages[i]);
+      }
+      return selected;
+    }
     return due.slice(0, limit);
   }
 
@@ -934,7 +984,8 @@ export async function createLocalStore({
   function triggerBoardRefreshAll(nowIso = new Date().toISOString()) {
     let count = 0;
     for (const c of companies) {
-      if ((c.provider || c.structuredCareers) && c.monitoringEnabled) {
+      if ((c.provider || c.structuredCareers) && c.monitoringEnabled &&
+          !(c.status === 'sync_failed' && c.nextCheckAt > nowIso)) {
         c.nextCheckAt = nowIso;
         count++;
       }
@@ -963,6 +1014,17 @@ export async function createLocalStore({
       return companiesById.get(String(id || '')) || null;
     },
     getStatus,
+    coverageReport() {
+      const now = Date.now();
+      return {
+        at: new Date(now).toISOString(),
+        ...checkHistory.summary(now),
+        rows: companies.map(c => ({
+          ...compactCompany(c),
+          recent: checkHistory.verifiedIn(c.id, now),
+        })),
+      };
+    },
     queryRoles,
     queryCompanies,
     getCompany,

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createClient } from '@supabase/supabase-js';
+import { inspectCareerPage } from '../server/structured-careers.js';
 import { companyMonitoringStatus } from '../server/company-api.js';
 import {
   discoverOfficialSource, enqueueCompanyDiscovery, normalizeCompanyName, readDiscovery,
@@ -240,4 +241,87 @@ test('company monitoring status reflects verified sources and actual connector s
   assert.equal(companyMonitoringStatus([{ monitoring_enabled: true, is_verified: false, connection_status: 'not_tested' }]), 'pending_verification');
   assert.equal(companyMonitoringStatus([{ monitoring_enabled: true, is_verified: true, connection_status: 'failed' }]), 'sync_failed');
   assert.equal(companyMonitoringStatus([{ monitoring_enabled: true, is_verified: true, connection_status: 'connected' }]), 'active_monitoring');
+});
+
+const careerHome = 'https://nightfalllabs.com/';
+const careersUrl = 'https://careers.nightfalllabs.com/positions';
+const oldContent = '<main>Life at Nightfall Labs</main>';
+const savedPortal = () => ({
+  ...company, careersUrl, status: 'careers_portal', lastCheckedAt: new Date().toISOString(),
+  pageHash: inspectCareerPage({ html: oldContent, url: new URL(careersUrl) }, careerHome).pageHash,
+});
+const checkPortal = (record, fetchPage) => discoverOfficialSource(company.name, record, {
+  includeCareerPage: true, fetchPage,
+  scorePage(page, site) {
+    page.inspection = inspectCareerPage(page, site);
+    return page.inspection.records === null ? 0 : page.inspection.records.length + 1;
+  },
+});
+
+test('unchanged confirmed careers portal uses one request, without claiming a job check', async () => {
+  const requests = [];
+  const result = await checkPortal(savedPortal(), async url => {
+    requests.push(url);
+    return html(oldContent);
+  });
+  assert.deepEqual(requests, [careersUrl]);
+  assert.equal(result.status, 'unsupported');
+  assert.equal(result.page.inspection.records, null);
+});
+
+test('changed content must be rediscovered from the employer and is fetched only once', async () => {
+  const requests = [];
+  const result = await checkPortal(savedPortal(), async url => {
+    requests.push(url);
+    return url === careersUrl ? html('<a href="/jobs/1">Marketing Intern</a>') :
+      html('<title>Nightfall Labs</title><a href="' + careersUrl + '">Careers</a>');
+  });
+  assert.deepEqual(requests, [careersUrl, careerHome]);
+  assert.equal(result.page.inspection.records[0].title, 'Marketing Intern');
+  const unconfirmed = await checkPortal(savedPortal(), async url =>
+    url === careersUrl ? html('<a href="/jobs/2">Marketing Intern</a>') : html('<title>Other employer</title>'));
+  assert.equal(unconfirmed.status, 'needs_review');
+  assert.equal(unconfirmed.page, undefined);
+});
+
+test('stale, removed, unrelated and noindex pages cannot shortcut homepage verification', async () => {
+  const homepage = htmlText => html('<title>Nightfall Labs</title>' + htmlText);
+  for (const override of [{ lastCheckedAt: new Date(Date.now() - 3600000).toISOString() },
+    { careersUrl: 'https://unrelated.com/positions' }, { provider: 'lever' }, { pageHash: null }]) {
+    const result = await checkPortal({ ...savedPortal(), ...override }, async url => {
+      assert.equal(url, careerHome);
+      return homepage('<a href="https://jobs.lever.co/nightfall">Careers</a>');
+    });
+    assert.equal(result.source.provider, 'lever');
+  }
+  for (const invalid of [new Response(null, { status: 404 }), html(oldContent, { 'x-robots-tag': 'noindex' })]) {
+    const requests = [];
+    const result = await checkPortal(savedPortal(), async url => {
+      requests.push(url);
+      return url === careersUrl ? invalid : homepage('<a href="' + careersUrl + '">Careers</a>');
+    });
+    assert.deepEqual(requests, [careersUrl, careerHome]);
+    assert.equal(result.page, undefined);
+  }
+});
+
+test('a throttled portal propagates retry-after without another attempt', async () => {
+  const requests = [];
+  await assert.rejects(checkPortal(savedPortal(), async url => {
+    requests.push(url);
+    return new Response(null, {status: 429, headers: {'retry-after': '3600'}});
+  }), { code: 'RATE_LIMITED', retryAfterMs: 3600000 });
+  assert.deepEqual(requests, [careersUrl]);
+});
+
+test('a verified employer can link to an unfiltered job index behind a second navigation step', async () => {
+  const requests = [];
+  const result = await checkPortal(company, async url => {
+    requests.push(url);
+    if (url === careerHome) return html('<title>Nightfall Labs</title><a href="/careers">Careers</a>');
+    if (url.endsWith('/careers')) return html('<a href="/search?location=IN">See openings (1)</a><a href="/search">See All Open Roles</a>');
+    return html('<a href="https://jobs.lever.co/nightfall">Jobs</a>');
+  });
+  assert.deepEqual(requests, [careerHome, careerHome + 'careers', careerHome + 'search']);
+  assert.equal(result.source.boardId, 'nightfall');
 });

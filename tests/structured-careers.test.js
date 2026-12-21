@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { normalizeStructuredJobs, structuredJobPostings, readStructuredCareers } from '../server/structured-careers.js';
+import { inspectCareerPage, normalizeStructuredJobs, structuredJobPostings, readStructuredCareers } from '../server/structured-careers.js';
 import { createLocalStore } from '../server/local-store.js';
 
 const html = jobs => '<script type="application/ld+json">' + JSON.stringify({ '@graph': jobs }) + '</script>';
@@ -46,4 +46,34 @@ test('deadlines expire and removed postings remain in closed history', async () 
     store.reconcileCompanyJobs(company.id, []);
     assert.equal(store.queryRoles({ status: 'closed' }).total, 2);
   } finally { await rm(dir, { recursive: true, force: true }); }
+});
+
+test('career cards retain their title across repeated apply links and support employer job IDs', () => {
+  const body = `
+    <a href="/vacancies/junior-programmer"><h3>Junior Programmer</h3><span>Full time</span></a>
+    <a href="/vacancies/junior-programmer">Read More</a>
+    <a href="/job-details/?jobid=1234">Graduate Engineer</a>
+    <a href="/job-details/?jobid=1234&source=nav">Graduate Engineer</a>
+    <a href="/careers/modeling-junior-artist">Modeling Junior Artist</a>
+    <a href="/wpr_job_listing/marketing-fresher">Marketing Fresher</a>
+    <a href="/jobs/director-operations">Director Operations</a>
+    <a href="https://external.com/jobs/123">Software Intern</a>`;
+  const { records } = inspectCareerPage({ html: body, url: new URL(page) }, website);
+  assert.deepEqual(records.map(r => r.title), ['Junior Programmer', 'Graduate Engineer', 'Modeling Junior Artist', 'Marketing Fresher']);
+});
+
+test('confirmed job index with no early-career roles differs from generic careers navigation', () => {
+  const inspect = body => inspectCareerPage({html: body, url: new URL(page)}, website).records;
+  const senior = '<a href="/jobs/1234">Senior Engineer</a>';
+  assert.deepEqual(inspect(senior + '<a href="/jobs/data-scientist">Data Scientist</a>'), []);
+  assert.equal(inspect(senior + '<a href="/jobs/1234?ref=footer">Senior Engineer</a>'), null);
+  assert.equal(inspect(`
+    <a href="/careers/software-engineering">Software Engineering</a>
+    <a href="/careers/data-engineering">Data Engineering</a>
+    <a href="/careers/programs">Marketing Internships</a>
+    <a href="/jobs/categories">Developer Jobs</a>
+    <a href="/jobs/?location=Berlin">Junior Designer</a>
+    <a href="https://elsewhere.com/jobs/1234">Software Intern</a>
+    <a href="/career/teams">Engineer</a>
+    <a href="/vacancies/location">Sales Intern</a>`), null);
 });

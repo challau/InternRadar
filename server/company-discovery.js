@@ -10,8 +10,10 @@ const COMPANY_COLUMNS = 'id,name,website,country,official_domain,official_verifi
 const nonEmployerDomains = ['wikipedia.org', 'linkedin.com', 'indeed.com', 'glassdoor.com',
   'crunchbase.com', 'facebook.com', 'instagram.com', 'youtube.com', 'x.com', 'twitter.com',
   'ziprecruiter.com', 'naukri.com', 'jobstreet.com', 'wellfound.com', 'monster.com'];
-const careerPath = /(?:^|[/._-])(?:careers?|jobs?|recruitment|employment|work-with-us|join-us|karriere|karriera|carriere|emploi|empleos|trabaja-con-nosotros|vagas|vacatures|stellenangebote|recruit|saiyo)(?:$|[/._-])/i;
-const careerNavigation = /\b(?:careers?|jobs?|open positions?|job openings?|view vacancies|we.re hiring|karriere|offres d.emploi|join (?:us|our team)|work (?:with|for) us)\b/i;
+const careerPath = /(?:^|[/._-])(?:careers?|jobs?|jobsearch|vacancies|open-positions|open-roles|recruitment|employment|work-with-us|join-us|join-our-team|karriere|karriera|carriere|emploi|empleos|trabaja-con-nosotros|vagas|vacatures|stellenangebote|recruit|saiyo)(?:$|[/._-])/i;
+const careerNavigation = /\b(?:careers?|jobs?|open (?:positions?|roles?)|job openings?|view vacancies|we.re hiring|karriere|offres d.emploi|join (?:us|our team)|work (?:with|for) us)\b/i;
+const jobIndexPath = /\/(?:jobs|vacancies|vacancy-search-results|(?:all|open|current)-(?:jobs|roles|positions|careers)|(?:current-|job-)?openings|job-?search|search-jobs|job-listings?)(?:\.(?:aspx|html?))?\/?$/i;
+const jobIndexLabel = /^(?:(?:view|see|search|find|explore|browse|show|discover|check out) (?:for )?)?(?:(?:all|our|current|open|available|latest) ){0,3}(?:jobs|vacancies|openings|positions|roles|job openings|job listings)(?:\s*\(\d+\))?[\s→›»!>]*$/i;
 const familiarSiteAliases = ['', 'www.', 'careers.', 'career.', 'jobs.', 'job.', 'work.', 'recruiting.', 'join.'];
 
 function discoveryError(message, status) {
@@ -111,16 +113,16 @@ function employerName(name) {
 export function localWebsiteCandidates(name, company = {}) {
   const { brand, initials } = employerName(name);
   const label = brand.replace(/ /g, '');
-  if (!/^[a-z0-9]{4,63}$/.test(label)) return [];
+  if (!/^[a-z0-9]{3,63}$/.test(label)) return [];
   const india = company.indiaWatchlist || /^(?:IN|India)$/i.test(company.country || '');
   const suffixes = india ? ['in', 'com', 'co.in', 'io'] : ['com', 'io', 'in'];
   const hosts = suffixes.map(suffix => label + '.' + suffix);
   if (initials) hosts.unshift(initials + '.com');
   if (brand.endsWith(' technologies')) hosts.unshift(label.slice(0, -12) + '.com');
   if (/ (?:ai|games|studio)$/.test(brand)) hosts.unshift(brand.replace(/ (\w+)$/, '.$1').replace(/ /g, ''));
-  // Failed fetches increment failureCount. Unconfirmed pages reset it and retry hourly.
-  const hour = Math.floor(Date.parse(company.lastCheckedAt) / 3_600_000);
-  const turn = company.failureCount || (Number.isFinite(hour) ? hour : 0);
+  // Unconfirmed pages reset failureCount. Vary their candidates across rechecks too.
+  const minute = Math.floor(Date.parse(company.lastCheckedAt) / 60_000);
+  const turn = company.failureCount || (Number.isFinite(minute) ? minute : 0);
   const offset = turn % hosts.length;
   return [...hosts.slice(offset), ...hosts.slice(0, offset)].map(host => 'https://' + host);
 }
@@ -183,6 +185,10 @@ function addUrl(links, page, value, label) {
   if (typeof value !== 'string') return;
   try {
     const url = parsePublicUrl(new URL(decodeHtml(value.trim()), page));
+    // A listing card often repeats its title link in a generic call to action.
+    // Keep the descriptive text instead of replacing it with “Read more”.
+    const previous = links.get(url.href);
+    if (previous?.label && (!label || /^(?:read more|learn more|apply(?: now)?|view(?: job| details)?|see details|full details|more)[\s→›»!>]*$/i.test(label))) return;
     links.set(url.href, { url, label });
   } catch { /* Unsupported links are not fetched. */ }
 }
@@ -192,7 +198,10 @@ export function discoveryLinks(html, page) {
   const content = html.replace(/<!--[\s\S]*?-->/g, '');
   for (const anchor of content.matchAll(/<a\b([^>]{0,2400})>([\s\S]{0,2000}?)<\/a\s*>/gi)) {
     const href = anchor[1].match(/(?:^|\s)href\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+))/i);
-    if (href) addUrl(links, page, href[1] ?? href[2] ?? href[3], textContent(anchor[2]));
+    if (href) {
+      const heading = anchor[2].match(/<h[1-6]\b[^>]*>([\s\S]*?)<\/h[1-6]\s*>/i)?.[1];
+      addUrl(links, page, href[1] ?? href[2] ?? href[3], textContent(heading || anchor[2]).replace(/\s+/g, ' '));
+    }
     if (links.size >= 600) break;
   }
   for (const embed of content.matchAll(/<(?:iframe|script)\b[^>]{0,1800}\ssrc\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+))/gi)) {
@@ -230,7 +239,13 @@ async function htmlPage(url, options) {
   const response = await (options.fetchPage || fetchRobotsAllowed)(url.href, {
     signal: options.signal, allowedHosts: options.allowedHosts, onExternalRedirect: options.onExternalRedirect, headers: { accept: 'text/html' }
   });
-  if (response.status === 429 || response.status >= 500) throw new PublicFetchError('The company website is temporarily unavailable.', 'RATE_LIMITED');
+  if (response.status === 429 || response.status >= 500) {
+    const error = new PublicFetchError('The company website is temporarily unavailable (HTTP ' + response.status + ').', 'RATE_LIMITED');
+    const retry = response.headers.get('retry-after');
+    const wait = /^\d+$/.test(retry) ? Number(retry) * 1000 : Date.parse(retry) - Date.now();
+    if (Number.isFinite(wait) && wait > 0) error.retryAfterMs = wait;
+    throw error;
+  }
   if (!response.ok || !/(?:text\/html|application\/xhtml\+xml)/i.test(response.headers.get('content-type') || '')) return null;
   const html = await response.text();
   if (noDiscovery(response, html)) return null;
@@ -252,6 +267,31 @@ export async function searchOfficialSite(name, { apiKey = process.env.BRAVE_SEAR
   if (!response.ok) throw new PublicFetchError('The discovery search provider is temporarily unavailable.', 'SEARCH_UNAVAILABLE');
   const payload = await response.json();
   return Array.isArray(payload?.web?.results) ? payload.web.results.slice(0, 8).map(({ url: result }) => result) : [];
+}
+
+// Reuse a previously linked careers page for unchanged content only. Stagger
+// hourly homepage verification by employer to avoid a top-of-hour surge.
+async function recheckCareerPage(company, home, options) {
+  if (!options.includeCareerPage || !options.scorePage || !company.pageHash ||
+      company.provider || company.structuredCareers || !company.careersUrl ||
+      company.status !== 'careers_portal') return null;
+  const saved = storedCompanyWebsite(company.careersUrl);
+  if (!saved || saved === home.href || !options.allowedHosts.has(new URL(saved).hostname)) return null;
+  const offset = (Number.parseInt(company.pageHash.slice(0, 8), 16) || 0) % 3_600_000;
+  const hour = time => Math.floor((time + offset) / 3_600_000);
+  if (hour(Date.parse(company.lastCheckedAt)) !== hour(Date.now())) return null;
+  let page;
+  try {
+    page = await htmlPage(new URL(saved), options);
+  } catch (error) {
+    // A redirect can lead to a new hosted board. Re-establish the link via
+    // the homepage. Never retry throttled or blocked requests in this pass.
+    if (error.code === 'INVALID_DESTINATION') return null;
+    if (error.code !== 'ROBOTS_DISALLOWED') throw error;
+  }
+  const score = page ? options.scorePage(page, home.origin) : 0;
+  const unchanged = page?.url.href === saved && page.inspection?.pageHash === company.pageHash;
+  return { saved, page, score, unchanged };
 }
 
 export async function discoverOfficialSource(name, company, options = {}) {
@@ -280,7 +320,16 @@ export async function discoverOfficialSource(name, company, options = {}) {
       home.hostname = input.hostname === root ? 'www.' + root : root;
     }
     try {
-      const result = await examineCompanySite(name, home, input, fromDirectory, { ...options, allowedHosts });
+      const siteOptions = { ...options, allowedHosts };
+      if (fromDirectory) {
+        const prior = await recheckCareerPage(company, home, siteOptions);
+        if (prior?.unchanged) {
+          return { status: 'unsupported', website: home.origin, careers_url: prior.saved,
+            detected_provider: 'custom', page: prior.page };
+        }
+        siteOptions.prior = prior;
+      }
+      const result = await examineCompanySite(name, home, input, fromDirectory, siteOptions);
       if (!result) continue;
       if (result.status !== 'unconfirmed') {
         if (!knownSite || fromDirectory) return result;
@@ -329,7 +378,8 @@ async function examineCompanySite(name, home, searchResult, fromDirectory, optio
   let unsupported = links.map(({ url }) => ({ url, provider: identifyCareerProvider(url.href) })).find(({ provider }) => provider);
   let careersPage;
   let careerContent;
-  const priority = url => /(?:^|[./_-])(?:careers?|jobs?)(?:$|[./_-])/i.test(url.hostname + url.pathname) ? 0 : 1;
+  const priority = url => jobIndexPath.test(url.pathname) ? 0 :
+    /(?:^|[./_-])(?:careers?|jobs?)(?:$|[./_-])/i.test(url.hostname + url.pathname) ? 1 : 2;
   const queue = [...candidates.values()].sort((a, b) => priority(a) - priority(b)).slice(0, 2);
   const visited = new Set();
   let bestScore = -1;
@@ -341,7 +391,7 @@ async function examineCompanySite(name, home, searchResult, fromDirectory, optio
     let page;
     let redirectBoard;
     try {
-      page = url.href === site.url.href ? site : await htmlPage(url, {
+      page = url.href === options.prior?.saved ? options.prior.page : url.href === site.url.href ? site : await htmlPage(url, {
         ...options, onExternalRedirect: destination => { redirectBoard = identifyCareerBoard(destination.href) || options.additionalBoard?.(destination.href); },
       });
     } catch (error) {
@@ -349,6 +399,7 @@ async function examineCompanySite(name, home, searchResult, fromDirectory, optio
         return { status: 'verified', website, careers_url: redirectBoard.careerUrl,
           detected_provider: redirectBoard.provider, source: redirectBoard };
       }
+      if (error.code === 'RATE_LIMITED') throw error;
       if (['ROBOTS_DISALLOWED', 'INVALID_DESTINATION'].includes(error.code) || careerContent) continue;
       pageError ||= error;
       continue;
@@ -357,7 +408,7 @@ async function examineCompanySite(name, home, searchResult, fromDirectory, optio
     const careerLinks = [{ url: page.url }, ...discoveryLinks(page.html, page.url)];
     const board = findBoard(careerLinks);
     if (board) return { status: 'verified', website, careers_url: board.careerUrl, detected_provider: board.provider, source: board };
-    const score = options.scorePage?.(page, website) ?? 0;
+    const score = (page === options.prior?.page ? options.prior.score : options.scorePage?.(page, website)) ?? 0;
     if (score > bestScore) {
       careerContent = page;
       careersPage = page.url.href;
@@ -365,10 +416,10 @@ async function examineCompanySite(name, home, searchResult, fromDirectory, optio
     }
     // One additional index, even when the first careers link was a dead end.
     if (options.includeCareerPage && score === 0) {
-      const index = careerLinks.find(({url: next, label}) => options.allowedHosts.has(next.hostname) &&
+      const possibleIndexes = careerLinks.filter(({url: next, label}) => options.allowedHosts.has(next.hostname) &&
         !visited.has(next.href) && next.href !== page.url.href && next.href !== site.url.href &&
-        (/\/(?:jobs|vacancies|open-positions|current-openings|job-search|search-jobs|openings)\/?$/i.test(next.pathname) ||
-          /^(?:view|see|search|find|explore|browse|show)?\s*(?:all |our |current |open |available )*(?:jobs|vacancies|openings|positions|job openings)$/i.test(label || '')));
+        (jobIndexPath.test(next.pathname) || jobIndexLabel.test(label || '')));
+      const index = possibleIndexes.find(({url}) => !url.search) || possibleIndexes[0];
       if (index) queue.unshift(index.url);
     }
     unsupported ||= careerLinks.map(({ url: link }) => ({ url: link, provider: identifyCareerProvider(link.href) })).find(({ provider }) => provider);

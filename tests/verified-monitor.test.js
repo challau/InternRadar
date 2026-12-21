@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {isOfficialApplicationURL} from '../shared/jobs.js';
-import {collectPublicListings, identifyCareerBoard, identifyCareerProvider} from '../server/ats-connectors.js';
+import {collectLocalListings, collectPublicListings, identifyCareerBoard, identifyCareerProvider} from '../server/ats-connectors.js';
 import {recordsFromListings, runDueSourceSync, syncVerifiedSource, validateSourceInput} from '../server/verified-monitor.js';
 import {startMonitorWorker} from '../server/monitor-worker.js';
 
@@ -118,6 +118,91 @@ test('a total mismatch never reaches the snapshots transaction', async () => {
   assert.equal(client.requests.some(({name}) => name === 'reconcile_radar_source'), false);
 });
 
+test('local checks require a live 304 for a matching snapshot and still expire deadlines', async () => {
+  const ashby = sourceFrom({provider:'ashby', careerUrl:'https://jobs.ashbyhq.com/test304'});
+  const calls = [];
+  const replies = [
+    Response.json({jobs:[
+      {title:'Data Intern', jobUrl:'https://jobs.ashbyhq.com/test304/abc', applicationDeadline:'2026-11-21T12:00:00Z'},
+      {title:'Senior Developer', jobUrl:'https://jobs.ashbyhq.com/test304/def'}
+    ]}, {headers:{etag:'W/"first"'}}),
+    new Response(null, {status:304}),
+    new Response(null, {status:503}),
+    new Response(null, {status:304, headers:{etag:'"other"'}}),
+    Response.json({jobs:[]}, {headers:{etag:'"second"'}}),
+    new Response(null, {status:304}),
+  ];
+  const fetcher = async (_, {headers}) => {
+    calls.push(headers['If-None-Match']);
+    return replies.shift();
+  };
+  let normalized = 0;
+  const check = at => collectLocalListings(ashby, {fetcher, now:at}, rows => {
+    normalized++;
+    const records = recordsFromListings(ashby, rows, at);
+    if (records.length) records.partial = true;
+    return records;
+  });
+  const initial = await check(now);
+  assert.equal(initial.length, 1);
+  assert.equal(initial[0].status, 'active');
+  const revalidated = await check('2026-11-21T12:00:01Z');
+  assert.equal(revalidated[0].status, 'expired');
+  assert.equal(revalidated.partial, true);
+  await assert.rejects(check(now), /HTTP 503/);
+  await assert.rejects(check(now), /conflicting validator/);
+  assert.deepEqual(await check(now), []);
+  assert.deepEqual(await check(now), []);
+  assert.deepEqual(calls, [undefined, 'W/"first"', 'W/"first"', 'W/"first"', 'W/"first"', '"second"']);
+  assert.equal(normalized, 2);
+});
+
+test('local checks cannot replay invalid, unrelated or no-store snapshots', async () => {
+  const replies = [
+    Response.json({jobs:[], meta:{total:1}}, {headers:{etag:'"invalid"'}}),
+    Response.json({jobs:[posting]}, {headers:{etag:'"private"', 'cache-control':'no-store'}}),
+    Response.json({jobs:[posting]}, {headers:{etag:'"first"'}}),
+    new Response(null, {status:304})
+  ];
+  const fetcher = async (_, {headers}) => {
+    assert.equal(headers['If-None-Match'], undefined);
+    return replies.shift();
+  };
+  const check = source => collectLocalListings(source, {fetcher}, rows => recordsFromListings(source, rows, now));
+  await assert.rejects(check(greenhouse), /incomplete/);
+  assert.equal((await check(greenhouse)).length, 1);
+  assert.equal((await check(greenhouse)).length, 1);
+  await assert.rejects(check({...greenhouse, company_website:'https://new.example'}), /HTTP 304/);
+});
+
+test('a 429 blocks other boards on the same host until retry, and pacing is abortable', async t => {
+  let calls = 0;
+  t.mock.method(globalThis, 'fetch', async () => {
+    calls++;
+    return new Response(null, {status:429, headers:{'retry-after':'120'}});
+  });
+  await assert.rejects(collectPublicListings(greenhouse), {retryAfterMs:120000});
+  const controller = new AbortController();
+  const other = {...greenhouse, board_id:'second', career_url:'https://boards.greenhouse.io/second'};
+  const pending = collectPublicListings(other, {signal:controller.signal});
+  setTimeout(() => controller.abort(), 300);
+  await assert.rejects(pending, {name:'AbortError'});
+  assert.equal(calls, 1);
+});
+
+test('a closed pooled socket gets one rate-limited retry before a normal board check', async t => {
+  const source = sourceFrom({provider:'lever', careerUrl:'https://jobs.eu.lever.co/acme'});
+  const starts = [];
+  t.mock.method(globalThis, 'fetch', async () => {
+    starts.push(Date.now());
+    if (starts.length === 1) throw new TypeError('fetch failed', {cause:{code:'UND_ERR_SOCKET'}});
+    return response([]);
+  });
+  assert.deepEqual(await collectPublicListings(source), []);
+  assert.equal(starts.length, 2);
+  assert.ok(starts[1] - starts[0] >= 245);
+});
+
 function sourceFrom(input) {
   return validateSourceInput(input);
 }
@@ -166,6 +251,31 @@ test('SmartRecruiters collects all result pages, then confirms the official deta
   assert.equal(records[0].work_mode, 'hybrid');
   assert.equal(records[0].country, 'Germany');
   assert.equal(records[0].description, 'Work on infrastructure.');
+});
+
+test('large local SmartRecruiters boards read the index in full and mark detail samples partial', async () => {
+  const source = sourceFrom({provider:'smartrecruiters', careerUrl:'https://careers.smartrecruiters.com/Acme'});
+  const pages = [];
+  const details = [];
+  const fetcher = async value => {
+    const url = new URL(value);
+    if (url.searchParams.has('offset')) {
+      const offset = Number(url.searchParams.get('offset'));
+      pages.push(offset);
+      return response({offset, totalFound:101, content:offset === 0
+        ? Array.from({length:100}, (_, id) => ({id, name:'Senior Developer'}))
+        : [{id:100, name:'Data Intern'}]});
+    }
+    const id = url.pathname.split('/').at(-1);
+    details.push(id);
+    return response({id, postingUrl:'https://jobs.smartrecruiters.com/Acme/' + id});
+  };
+  const jobs = await collectLocalListings(source, {fetcher}, rows => recordsFromListings(source, rows, now));
+  assert.deepEqual(pages, [0, 100]);
+  assert.equal(details.length, 20);
+  assert.equal(details[0], '100');
+  assert.equal(jobs.partial, true);
+  assert.equal(jobs[0].title, 'Data Intern');
 });
 
 test('Recruitee parses published careers XML and Workable accepts official redirect responses', async () => {

@@ -218,3 +218,94 @@ test('full directory includes empty employers and compact active early-career ro
   store.reconcileCompanyJobs(c.id, [], new Date().toISOString());
   assert.ok(list().every(row => row.roles.length === 0));
 });
+
+test('the same companies must succeed in all three distinct minutes to count as repeat coverage', async () => {
+  const { createCheckHistory } = await import('../server/check-history.js');
+  const history = createCheckHistory(0);
+  for (const time of [0, 9000, 59999, 60000, 120000, 180000]) history.record('always', time, true);
+  history.record('once', 42000, true);
+  history.record('other', 70000, true);
+  history.record('other', 140000, true);
+  history.record('attempt only', 1000, false);
+  history.record('attempt only', 62000, false);
+  history.record('attempt only', 121000, false);
+  assert.equal(history.summary(179999).everyMinute, null);
+  const summary = history.summary(180000);
+  assert.equal(summary.distinct, 3);
+  assert.equal(summary.everyMinute, 1);
+  assert.deepEqual(summary.minutes.map(m => [m.attempted, m.successful]), [[3,2], [3,2], [3,2]]);
+  assert.deepEqual(history.verifiedIn('other', 180000), [false, true, true]);
+  assert.equal(history.summary(240000).everyMinute, 1);
+  assert.equal(history.summary(300000).everyMinute, 0);
+  assert.equal(history.summary(600000).distinct, 0);
+});
+
+test('successful checks use start cadence while failure cooldowns survive forced refresh and restart', async t => {
+  const {store, config} = await fixture(t);
+  const board = store.companies[1];
+  const start = Date.now() - 10000;
+  const finished = new Date(start + 10000).toISOString();
+  store.reconcileCompanyJobs(board.id, [], finished, { complete: false, startedAt: start });
+  assert.equal(Date.parse(board.nextCheckAt), start + 60000);
+  assert.equal(store.getStatus().checks.partialLastMinute, 1);
+  store.reconcileCompanyJobs(board.id, [], finished, { startedAt: start - 60000 });
+  assert.equal(Date.parse(board.nextCheckAt), start + 60000);
+  assert.equal(store.getStatus().checks.partialLastMinute, 0);
+  store.recordCompanyCheckFailure(board.id, 'HTTP 429', 7200000, finished);
+  assert.equal(store.triggerBoardRefreshAll(), 0);
+  await store.flush();
+  const saved = await createLocalStore(config);
+  assert.equal(saved.dueBoardCompanies(start + 7200000).length, 0);
+  assert.equal(saved.dueBoardCompanies(start + 7210000).length, 1);
+  assert.equal(saved.getStatus().checks.everyMinute, null);
+});
+
+test('one provider cannot consume every feed slot and completions refill before the next tick', async t => {
+  const { store } = await fixture(t);
+  for (let i = 0; i < 7; i++) {
+    store.addOrConnectCompany({name: 'GH ' + i, careerUrl: 'https://job-boards.greenhouse.io/demo' + i});
+  }
+  store.addOrConnectCompany({name:'Ashby example', careerUrl:'https://jobs.ashbyhq.com/example'});
+  const pending = [];
+  const monitor = startHourlyMonitor(store, {
+    discoveryBatchSize: 0, boardConcurrency: 7, tickMs: 60000,
+    fetcher: (url, {signal}) => new Promise((resolve, reject) => {
+      pending.push({url,resolve});
+      signal.addEventListener('abort', () => reject(signal.reason), { once:true });
+    }),
+  });
+  try {
+    await nextTurn();
+    assert.equal(pending.length, 7);
+    assert.equal(monitor.status().activeByProvider.greenhouse, 5);
+    assert.equal(monitor.status().activeByProvider.ashby, 1);
+    pending.find(row => row.url.includes('greenhouse')).resolve(Response.json({jobs:[]}));
+    await nextTurn();
+    assert.equal(pending.length, 8);
+    assert.equal(new Set(pending.map(row => row.url)).size, 8);
+    assert.equal(monitor.status().activeFeeds, 7);
+  } finally {
+    await monitor.stop();
+  }
+  assert.equal(monitor.status().activeFeeds, 0);
+  assert.equal(store.getStatus().coverage.failed, 0);
+});
+
+test('a verified alternative website persists and page-only records stay separate from successful checks', async t => {
+  const {store, config} = await fixture(t);
+  const c = store.companies[0];
+  store.recordDiscoveryResult(c.id, {
+    website: 'https://example.io', recoveredWebsite: true, status:'unsupported',
+    careers_url:'https://example.io/jobs', pageHash:'abcdef',
+  });
+  const report = store.coverageReport();
+  assert.equal(report.rows.length, store.companies.length);
+  assert.equal(store.getStatus().checks.attemptedLastMinute, 1);
+  assert.equal(store.getStatus().checks.successfulLastMinute, 0);
+  const [lead,page] = store.dueDiscoveryCompanies(Date.now()+60000, 2);
+  assert.equal(page.id,c.id);
+  assert.ok(!lead.pageHash);
+  await store.flush();
+  const saved = await createLocalStore(config);
+  assert.equal(saved.getCompanyRecord(c.id).website, 'https://example.io/');
+});

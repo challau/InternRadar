@@ -101,6 +101,32 @@ export async function readStructuredCareers(company, options = {}) {
   return inspectCareerPage({ html, url: new URL(response.url || url) }, website).records;
 }
 
+// Require a job detail path and a matching title or a requisition ID. Category
+// navigation and location filters on a landing page are not job listings.
+const titleWord = /\b(?:engineer|developer|programmer|analyst|designer|artist|animator|architect|technician|associate|specialist|consultant|coordinator|manager|director|scientist|researcher|accountant|administrator|trainee|apprentice|recruiter|lead|tester|writer|producer|executive|officer)\b/i;
+const earlyCareerArea = /\b(?:engineering|design|operations|marketing|finance|data|research|sales|product|software|hr|technical|accounting|business|legal|support)\b/i;
+
+function jobDetailKey(link, title) {
+  const { hostname, pathname, searchParams } = link;
+  if (!title || title.length < 6 || title.length > 160 ||
+      /^(?:apply|view|explore|search|all|see|join|our|meet|find|how to|read)\b|\b(?:programmes?|programs|opportunities|openings|internships|job alerts?|stories|teams|blogs?|departments?|vacancies|careers?|categories|jobs|interviews?|news|events?)\b/i.test(title)) return null;
+  if (!titleWord.test(title) && !(earlyCareerArea.test(title) && classifyEarlyCareerRole({ title }))) return null;
+  if (/\/(?:job-details?|job)\/?$/i.test(pathname)) {
+    const id = searchParams.get('jobid') || searchParams.get('jobId') || searchParams.get('job_id');
+    if (id && /^[a-z\d_-]{3,128}$/i.test(id) && /\d{3}/.test(id)) return pathname + ':' + id;
+  }
+  const match = pathname.match(/\/(?:jobs?|positions?|vacancies|openings?|careers?|opportunities|wpr_job_listing)\/([^/]+)\/?$/i) ||
+    (/^[a-z\d-]+\.applytojob\.com$/i.test(hostname) && pathname.match(/^\/apply\/[a-z\d]{6,}\/([^/]+)\/?$/i));
+  if (!match) return null;
+  const slug = match[1].toLowerCase().replace(/\.(?:aspx|html?)$/, '');
+  if (/^(?:[a-z]{0,4}[-_]?)?\d+(?:[-_][\w-]+)?$/i.test(slug) ||
+      /^[a-f\d]{8}(?:-[a-f\d]{4}){3}-[a-f\d]{12}$/i.test(slug)) return pathname;
+  const terms = slug.split(/[-_]+/);
+  const words = title.toLowerCase().split(/[^a-z\d]+/).filter(word => word.length >= 3);
+  if (new Set(words.filter(word => terms.includes(word))).size >= 2) return pathname;
+  return null;
+}
+
 // Only accept direct, same-employer, job-specific links from a confirmed career page.
 export function inspectCareerPage({ html, url }, website) {
   const visible = html.replace(/<(script|style|noscript)\b[^>]*>[\s\S]*?<\/\1>/gi, ' ');
@@ -111,13 +137,14 @@ export function inspectCareerPage({ html, url }, website) {
   const host = hostGroup(new URL(website).hostname);
   const hosts = new Set([host, ...['careers', 'career', 'jobs', 'job', 'work', 'recruiting', 'join'].map(p => p + '.' + host)]);
   const seen = new Set(records.map(job => job.application_url));
+  const listingKeys = new Set();
   for (const link of discoveryLinks(visible, url)) {
     const href = officialUrl(link.url.href, url, hosts);
     const title = plain(link.label);
-    if (!href || href === url.href || seen.has(href) || title.length < 6 || title.length > 160) continue;
-    if (!/\/(?:jobs?|positions?|vacancies|openings?|careers?|opportunities)\/[^/]+/i.test(link.url.pathname)) continue;
-    if (/^(?:apply|view|explore|search|all|see)\b|\b(?:programmes?|programs|opportunities|openings|internships|job alerts?)\b/i.test(title)) continue;
-    if (!/\b(?:engineer|engineering|developer|analyst|design|designer|associate|operations|marketing|finance|data|research|sales|product|software|hr|technical|trainee|accounting|business|legal|support)\b/i.test(title)) continue;
+    if (!href || href === url.href || seen.has(href)) continue;
+    const key = jobDetailKey(link.url, title);
+    if (!key || listingKeys.has(key)) continue;
+    listingKeys.add(key);
     const role = classifyEarlyCareerRole({title});
     if (!role) continue;
     seen.add(href);
@@ -127,5 +154,9 @@ export function inspectCareerPage({ html, url }, website) {
       location_text: /\bIndia\b/i.test(title) ? 'India' : null,
     });
   }
-  return { pageHash, records: records.length || postings.some(job => job.title && officialUrl(job.url || job['@id'], url, hosts)) ? records : null };
+  // Checking a real index can legitimately yield zero matching openings.
+  // The monitor reconciles these as partial observations, never closures.
+  const hasJobs = records.length > 0 || listingKeys.size >= 2 ||
+    postings.some(job => job.title && officialUrl(job.url || job['@id'], url, hosts));
+  return { pageHash, records: hasJobs ? records : null };
 }

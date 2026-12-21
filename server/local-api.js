@@ -30,6 +30,29 @@ export function createLocalApiRouter({ store, monitor }) {
     res.json({ ...store.getStatus(), worker: monitor?.status?.() || null });
   });
 
+  router.get('/coverage.csv', (_req, res) => {
+    const { at, minutes, rows } = store.coverageReport();
+    const cell = value => {
+      const text = String(value ?? '');
+      // Employer names and remote error messages can contain spreadsheet formulas.
+      const safe = /^\s*[=+@-]/.test(text) ? "'" + text : text;
+      return '"' + safe.replaceAll('"', '""') + '"';
+    };
+    const headings = ['Company', 'ID', 'Snapshot UTC', 'Job check in past 60s',
+      ...minutes.map(m => 'Job check in minute ending ' + m.end),
+      'Latest outcome', 'Last attempt UTC', 'Last job check UTC', 'Last check scope',
+      'Next eligible UTC', 'Provider', 'Careers', 'Website', 'Last error'];
+    const lines = rows.map(c => [
+      c.name, c.id, at, Date.parse(c.lastSuccessfulAt) > Date.parse(at) - 60_000 &&
+        Date.parse(c.lastSuccessfulAt) <= Date.parse(at), ...c.recent,
+      c.status, c.lastCheckedAt, c.lastSuccessfulAt,
+      c.lastCheckPartial == null ? '' : c.lastCheckPartial ? 'Partial' : 'Full',
+      c.nextCheckAt, c.provider, c.careersUrl, c.website, c.lastError,
+    ]);
+    res.attachment('internradar-coverage.csv').type('text/csv')
+      .send([headings, ...lines].map(line => line.map(cell).join(',')).join('\r\n'));
+  });
+
   router.get('/roles', (req, res) => {
     res.json(store.queryRoles(req.query));
   });

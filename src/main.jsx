@@ -60,8 +60,9 @@ function CompanyRow({ company }) {
         <LinkButton href={company.website}>Website</LinkButton>
         <LinkButton href={company.careersUrl}>Careers</LinkButton>
       </div>
-      {company.lastSuccessfulAt && <p>Last job check · {new Date(company.lastSuccessfulAt).toLocaleString()}</p>}
+      {company.lastSuccessfulAt && <p>Last job check · {new Date(company.lastSuccessfulAt).toLocaleString()}{company.lastCheckPartial && ' · Partial listing check'}</p>}
       {company.nextCheckAt && <p>Next attempt · {Date.parse(company.nextCheckAt) <= Date.now() ? 'Queued' : new Date(company.nextCheckAt).toLocaleString()}</p>}
+      {company.status === 'sync_failed' && company.lastError && <p>Last attempt failed · {company.lastError}</p>}
       {!roles.length && <p>No confirmed openings yet.</p>}
       {roles.map(job => <Role key={job.id} job={job}/>)}
     </div>}
@@ -125,6 +126,7 @@ function App() {
   }, [limit, results.length]);
   const roleCount = results.reduce((sum, row) => sum + row.roles.length, 0);
   const coverage = status?.coverage;
+  const checks = status?.checks;
   const online = !error && status?.monitoringEnabled && Date.now() - Date.parse(status.worker?.lastTickAt) < 30000;
   return <main className="shell">
     <header className="header">
@@ -138,11 +140,15 @@ function App() {
           placeholder="Search by role, company or location"/>
       </div>
     </div>
-    {coverage && <details className="coverage">
-      <summary>{coverage.scheduled.toLocaleString()} companies · 1 min target · {coverage.current.toLocaleString()} job sources checked in the last minute</summary>
+    {coverage && checks && <details className="coverage">
+      <summary>{checks.successfulLastMinute.toLocaleString()} of {status.totalCompanies.toLocaleString()} companies had a successful job check in the last minute</summary>
+      <p>{checks.attemptedLastMinute.toLocaleString()} companies had a check or discovery attempt. {checks.partialLastMinute.toLocaleString()} successful checks covered partial listings.</p>
+      {checks.everyMinute == null
+        ? <p>Measuring repeat coverage · {checks.minutes.length} of 3 minutes complete</p>
+        : <p>Successful checks in the last three complete minutes · {checks.minutes.map(m => m.successful.toLocaleString()).join(' / ')}. {checks.everyMinute.toLocaleString()} companies had a successful check in all three.</p>}
       <p>{coverage.pending.toLocaleString()} queued · {coverage.pageOnly.toLocaleString()} page changes only · {coverage.unresolved.toLocaleString()} without a confirmed source · {coverage.failed.toLocaleString()} retrying · {coverage.overdue.toLocaleString()} overdue</p>
-      <p>Checks run in a queue. Busy workers and rate limits can delay checks. A page change alone does not confirm an opening.</p>
-      {online && status.worker.activeNames?.length > 0 && <p className="workers">Checking now · {status.worker.activeNames.join(' · ')}</p>}
+      <p>One minute is the target. Slow sites and rate limits can delay checks.</p>
+      <a href="/api/coverage.csv" download>Download company report (CSV)</a>
     </details>}
     <div className="list-title" aria-live="polite">
       <h2>{query ? 'Search results' : 'All companies'}</h2>

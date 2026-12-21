@@ -1,4 +1,6 @@
 import {SaxesParser} from 'saxes';
+import {setTimeout as wait} from 'node:timers/promises';
+import {classifyEarlyCareerRole} from '../shared/early-career.js';
 
 const BOARD_ID = /^[a-z0-9_][a-z0-9_.-]{0,199}$/i;
 const SUBDOMAIN = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/i;
@@ -182,13 +184,20 @@ export function officialApplicationURL(source, value) {
 }
 
 const nextRequestAt = new Map();
-const wait = (milliseconds) => new Promise((resolve) => setTimeout(resolve, milliseconds));
 
-async function pace(host) {
-  const now = Date.now();
-  const next = Math.max(now, nextRequestAt.get(host) || 0);
-  nextRequestAt.set(host, next + 250);
-  if (next > now) await wait(next - now);
+async function pace(host, signal) {
+  // Recheck the actual start time after every wait. A busy event loop or a
+  // new 429 must not release previously queued requests in a burst.
+  while (true) {
+    signal.throwIfAborted();
+    const now = Date.now();
+    const delay = (nextRequestAt.get(host) || 0) - now;
+    if (delay <= 0) {
+      nextRequestAt.set(host, now + 250);
+      return;
+    }
+    await wait(Math.min(delay, 60_000), undefined, {signal});
+  }
 }
 
 function feedError(response) {
@@ -200,6 +209,7 @@ function feedError(response) {
       ? Math.max(0, seconds * 1000)
       : Math.max(0, Date.parse(retryAfter) - Date.now());
   }
+  if (response.status === 429 && !(error.retryAfterMs > 0)) error.retryAfterMs = 60_000;
   return error;
 }
 
@@ -229,16 +239,39 @@ async function bodyText(response) {
   }
 }
 
-function createFeedReader(fetcher, signal, requestTimeoutMs = 12_000) {
+const NOT_MODIFIED = Symbol('unchanged job feed');
+
+function createFeedReader(fetcher, signal, requestTimeoutMs = 12_000, validator) {
   return async function read(value, {redirectHosts, xml = false, guardedFetch} = {}) {
     let url = new URL(value);
-    const headers = {Accept:xml ? 'application/xml, text/xml' : 'application/json', 'User-Agent':USER_AGENT};
     for (let redirects = 0; redirects <= 2; redirects++) {
       signal.throwIfAborted();
-      const requestSignal = AbortSignal.any([signal, AbortSignal.timeout(requestTimeoutMs)]);
+      const headers = {Accept:xml ? 'application/xml, text/xml' : 'application/json', 'User-Agent':USER_AGENT};
+      const previous = validator?.previous;
+      if (previous?.url === url.href) headers['If-None-Match'] = previous.etag;
       const request = guardedFetch || fetcher || fetch;
-      if (!fetcher && !guardedFetch) await pace(url.host);
-      const response = await request(url.href, {signal:requestSignal, headers, redirect:'manual'});
+      const paced = !fetcher && !guardedFetch;
+      let response;
+      for (let attempt = 0; ; attempt++) {
+        if (paced) await pace(url.host, signal);
+        const requestSignal = AbortSignal.any([signal, AbortSignal.timeout(requestTimeoutMs)]);
+        try {
+          response = await request(url.href, {signal:requestSignal, headers, redirect:'manual'});
+          break;
+        } catch (error) {
+          // A server can close a pooled connection as the next GET starts.
+          // Retry only that transport failure, never an HTTP response.
+          const code = error.cause?.code;
+          if (paced && !attempt && ['ECONNRESET', 'EPIPE', 'UND_ERR_SOCKET'].includes(code)) continue;
+          if (code && error.message === 'fetch failed') throw new Error('Career feed request failed: ' + code, {cause:error.cause});
+          throw error;
+        }
+      }
+      if (response.status === 304 && headers['If-None-Match']) {
+        const etag = response.headers.get('etag');
+        if (etag && etag !== previous.etag) throw new Error('Career feed returned a conflicting validator.');
+        throw NOT_MODIFIED;
+      }
       if ([301, 302, 303, 307, 308].includes(response.status)) {
         const location = response.headers.get('location');
         const next = location ? parseCareerHttps(new URL(location, url).href) : null;
@@ -250,8 +283,16 @@ function createFeedReader(fetcher, signal, requestTimeoutMs = 12_000) {
         continue;
       }
       if (!response.ok) {
+        const error = feedError(response);
+        if (paced && response.status === 429) {
+          nextRequestAt.set(url.host, Math.max(nextRequestAt.get(url.host) || 0, Date.now() + error.retryAfterMs));
+        }
         await response.body?.cancel();
-        throw feedError(response);
+        throw error;
+      }
+      if (validator && response.status === 200 && !/\bno-store\b/i.test(response.headers.get('cache-control') || '')) {
+        validator.etag = response.headers.get('etag');
+        validator.url = url.href;
       }
       const body = await bodyText(response);
       return xml ? parseRecruiteeFeed(body) : JSON.parse(body);
@@ -281,7 +322,7 @@ async function readLever(source, read) {
   throw new Error('Lever listing pagination exceeded the supported limit.');
 }
 
-async function readSmartRecruiters(source, read) {
+async function readSmartRecruiters(source, read, _useMock, local) {
   const base = `https://api.smartrecruiters.com/v1/companies/${encodeURIComponent(source.board_id)}/postings`;
   const listings = [];
   let expected;
@@ -310,8 +351,32 @@ async function readSmartRecruiters(source, read) {
 
   // The public listing API does not always include the description or official apply link.
   // Use published detail records from the same board, with a per-request and overall timeout.
+  let selected = listings;
+  if (local && listings.length > 20) {
+    // Download the whole index, but bound the number of follow-up requests.
+    // Large boards can otherwise require thousands of detail calls per poll.
+    // Only a matching detail record may generate an opening.
+    const ready = [];
+    const likely = [];
+    const others = [];
+    for (const row of listings) {
+      if (row.jobAd?.sections && (row.postingUrl || row.applyUrl)) ready.push(row);
+      else if (classifyEarlyCareerRole({title:row.name}) ||
+          /intern|graduate|apprentice/i.test(row.typeOfEmployment?.label || '')) likely.push(row);
+      else others.push(row);
+    }
+    const count = 20;
+    function sample(rows, n) {
+      if (rows.length <= n) return rows;
+      const start = (Math.floor(Date.now() / 60_000) * n) % rows.length;
+      return Array.from({length:n}, (_, i) => rows[(start + i) % rows.length]);
+    }
+    const priority = sample(likely, count);
+    selected = [...ready, ...priority, ...sample(others, count - priority.length)];
+    local.partial = selected.length < listings.length;
+  }
   const details = [];
-  for (const listing of listings) {
+  for (const listing of selected) {
     if (listing.jobAd?.sections && (listing.postingUrl || listing.applyUrl)) {
       details.push(listing);
     } else {
@@ -532,7 +597,7 @@ const adapters = {
   }
 };
 
-export async function collectPublicListings(source, options = {}) {
+export async function collectPublicListings(source, options = {}, local) {
   if (!Object.hasOwn(adapters, source.provider)) {
     throw new Error('This source has no authorized public jobs connector.');
   }
@@ -548,12 +613,72 @@ export async function collectPublicListings(source, options = {}) {
     : AbortSignal.timeout(240_000);
   const list = await adapter.load(
     source,
-    createFeedReader(options.fetcher, signal, options.requestTimeoutMs || 12_000),
-    Boolean(options.fetcher)
+    createFeedReader(options.fetcher, signal, options.requestTimeoutMs || 12_000, local?.validator),
+    Boolean(options.fetcher),
+    local
   );
   if (list.length > MAX_PAGES * PAGE_SIZE) throw new Error('Career feed exceeds the supported listing count.');
   return list.map((raw) => {
     if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw new Error('Career feed contains an invalid listing.');
     return adapter.map(raw);
   });
+}
+
+// Revalidation only applies to single-request boards. A 304 for one page of
+// a paginated feed cannot establish that the remainder is unchanged.
+const snapshots = new WeakMap();
+const MAX_CACHE_BYTES = 32 * 1024 * 1024;
+
+export async function collectLocalListings(source, options, normalize) {
+  const local = {};
+  if (!['greenhouse', 'ashby'].includes(source.provider)) {
+    const records = normalize(await collectPublicListings(source, options, local));
+    if (local.partial) records.partial = true;
+    return records;
+  }
+  const request = options.fetcher || fetch;
+  if (!snapshots.has(request)) snapshots.set(request, {entries:new Map(), bytes:0});
+  const cache = snapshots.get(request);
+  const key = JSON.stringify([source.provider, source.board_id, source.career_url, source.company_website]);
+  const previous = cache.entries.get(key);
+  local.validator = {previous};
+  let listings;
+  try {
+    listings = await collectPublicListings(source, options, local);
+  } catch (error) {
+    if (error !== NOT_MODIFIED || !previous) throw error;
+    const records = JSON.parse(previous.json);
+    const now = options.now ? Date.parse(options.now) : Date.now();
+    for (const row of records) {
+      if (row.application_deadline && Date.parse(row.application_deadline) <= now) row.status = 'expired';
+    }
+    if (previous.partial) records.partial = true;
+    return records;
+  }
+
+  // Cache validated early-career jobs only. Never infer success from a cached
+  // snapshot on timeout, malformed response or a failed status.
+  const normalized = normalize(listings);
+  const records = normalized.filter(classifyEarlyCareerRole);
+  if (normalized.partial) records.partial = true;
+  function remove(id) {
+    const entry = cache.entries.get(id);
+    if (!entry) return;
+    cache.bytes -= entry.bytes;
+    cache.entries.delete(id);
+  }
+  remove(key);
+  const {etag, url} = local.validator;
+  if (etag && /^(?:W\/)?"[^"]{1,512}"$/.test(etag)) {
+    const json = JSON.stringify(records);
+    const bytes = Buffer.byteLength(json);
+    if (bytes <= MAX_CACHE_BYTES) {
+      while (cache.bytes + bytes > MAX_CACHE_BYTES || cache.entries.size >= 2048) {
+        remove(cache.entries.keys().next().value);
+      }
+      cache.entries.set(key, {etag, url, json, bytes, partial:records.partial});
+      cache.bytes += bytes;
+    }
+  }
+  return records;
 }

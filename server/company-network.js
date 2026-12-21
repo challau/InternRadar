@@ -21,7 +21,26 @@ const globalIpv6 = new BlockList();
 globalIpv6.addSubnet('2000::', 3, 'ipv6');
 const nextRequest = new Map();
 const robotRules = new Map();
-const MAX_CACHE_ENTRIES = 2000;
+// Keep one rotation of the directory. Evicting after only 2,000 hosts
+// caused a fresh robots request on almost every visit to a known site.
+const MAX_CACHE_ENTRIES = 25_000;
+const MAX_RULE_BYTES = 32 * 1024 * 1024;
+let ruleBytes = 0;
+
+function cacheRules(origin, rules) {
+  function evict(key) {
+    ruleBytes -= robotRules.get(key).bytes;
+    robotRules.delete(key);
+  }
+  if (robotRules.has(origin)) evict(origin);
+  const bytes = Buffer.byteLength(rules);
+  if (bytes > MAX_RULE_BYTES) return;
+  while (robotRules.size >= MAX_CACHE_ENTRIES || ruleBytes + bytes > MAX_RULE_BYTES) {
+    evict(robotRules.keys().next().value);
+  }
+  ruleBytes += bytes;
+  robotRules.set(origin, { rules, bytes, expires: Date.now() + 3_600_000 });
+}
 
 export class PublicFetchError extends Error {
   constructor(message, code) {
@@ -273,7 +292,7 @@ async function readRobots(url, options) {
     throw new PublicFetchError('The site’s robots policy could not be checked.', 'ROBOTS_UNAVAILABLE');
   }
   const rules = response.ok ? await response.text() : '';
-  boundedSet(robotRules, url.origin, { rules, expires: Date.now() + 3_600_000 });
+  cacheRules(url.origin, rules);
   return rules;
 }
 
