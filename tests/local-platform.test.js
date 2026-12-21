@@ -5,15 +5,15 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { createServerApp } from '../server/index.js';
 import { checkCompanyWebsite, syncCompanyBoard } from '../server/local-monitor.js';
-import { createLocalStore, HOURLY_INTERVAL_MINUTES } from '../server/local-store.js';
+import { createLocalStore, POLL_INTERVAL_MINUTES } from '../server/local-store.js';
 
-test('local store loads all bundled companies with 1-hour interval and persists state', async () => {
+test('local store loads all bundled companies with 1-minute interval and persists state', async () => {
   const temp = await mkdtemp(path.join(tmpdir(), 'internradar-store-'));
   const statePath = path.join(temp, 'state.json');
   try {
     const store = await createLocalStore({ statePath });
     assert.ok(store.companies.length >= 12000, `expected 12k+ companies, got ${store.companies.length}`);
-    assert.ok(store.companies.every((c) => c.pollIntervalMinutes === HOURLY_INTERVAL_MINUTES));
+    assert.ok(store.companies.every((c) => c.pollIntervalMinutes === POLL_INTERVAL_MINUTES));
 
     const allCompanies = store.queryCompanies({ limit: 'all' });
     assert.equal(allCompanies.total, store.companies.length);
@@ -174,7 +174,7 @@ test('local HTTP API serves status, companies, early-career roles, and company c
   try {
     const health = await fetch(`${baseUrl}/api/health`).then((r) => r.json());
     assert.equal(health.ok, true);
-    assert.equal(health.intervalMinutes, 60);
+    assert.equal(health.intervalMinutes, 1);
     assert.ok(health.companies >= 12000);
 
     const allCompanies = await fetch(`${baseUrl}/api/companies?limit=all`).then((r) => r.json());

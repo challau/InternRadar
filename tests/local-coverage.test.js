@@ -39,10 +39,10 @@ test('two simulated cycles cover every directory ID, including missing websites,
     if (company.provider) store.reconcileCompanyJobs(company.id, [], new Date(now).toISOString());
     else store.recordDiscoveryResult(company.id, { status: 'needs_review' }, new Date(now).toISOString());
   }
-  assert.equal(due(store, now + 3599999).length, 0);
+  assert.equal(due(store, now + 59999).length, 0);
   await store.flush();
   const restored = await createLocalStore(config);
-  const second = due(restored, now + 3600000);
+  const second = due(restored, now + 60000);
   assert.equal(second.length, ids.size);
   assert.deepEqual(new Set(second.map(c => c.id)), ids);
   const { coverage } = restored.getStatus();

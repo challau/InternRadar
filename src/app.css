@@ -87,3 +87,14 @@ button:disabled{opacity:.45;cursor:default}
   .job{grid-template-columns:1fr auto;align-items:center}
   .job .link-button{grid-column:2;grid-row:1/3}
 }
+.company{contain-intrinsic-size:auto 49px}
+.row{display:flex;align-items:center;gap:16px;padding:0 16px;width:100%;min-height:48px;text-align:left;color:#e6eeec;background:transparent;border:0;font-size:13px}
+.row:hover,.row[aria-expanded=true]{background:#20312a}
+.row:focus-visible{outline-offset:-3px}
+.employer{flex:1;min-width:0;font-size:15px;font-weight:550;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.row[aria-expanded=true] .employer{white-space:normal}
+.intern-count{color:#70dcb7}
+.grad-count{color:#a8caff}
+.state,.row svg,.roles .links{color:#a3b4af}
+.roles .links{padding-top:12px;font-size:13px}
+@media(max-width:600px){.row{padding:0 10px;gap:8px;font-size:11px}.employer{font-size:14px}.state{max-width:45%}}

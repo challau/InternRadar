@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { ChevronDown, ExternalLink, Radar, Search } from 'lucide-react';
 import { scoreRoleMatch } from '../shared/early-career.js';
@@ -34,7 +34,7 @@ function Role({ job }) {
 
 function coverageLabel(company) {
   if (company.status === 'sync_failed') return 'Retry scheduled';
-  if (company.status === 'monitored') return Date.now() - Date.parse(company.lastSuccessfulAt) < 3600000 ? 'Jobs checked' : 'Update due';
+  if (company.status === 'monitored') return Date.now() - Date.parse(company.lastSuccessfulAt) < 60000 ? 'Jobs checked' : 'Update due';
   if (company.status === 'careers_portal' && company.pageWatched) return 'Page changes only';
   if (!company.lastCheckedAt || company.status === 'pending_sync') return 'Queued';
   return 'Looking for a job source';
@@ -46,29 +46,24 @@ function CompanyRow({ company }) {
   const internships = roles.filter(role => role.roleType === 'internship').length;
   const freshers = roles.length - internships;
   return <li className="company">
-    <div className="company-row">
-      <div className="company-title">
-        <button className="name-button" onClick={() => setExpanded(!expanded)} aria-expanded={expanded}>
-          {company.name} <ChevronDown size={17} className={expanded ? 'rotated' : ''}/>
-        </button>
-        <p>{coverageLabel(company)}</p>
-      </div>
+    <button className="row" onClick={() => setExpanded(!expanded)} aria-expanded={expanded}>
+      <span className="employer">{company.name}</span>
+      {roles.length ? <>
+        {internships > 0 && <span className="intern-count">{internships} internship{internships !== 1 && 's'}</span>}
+        {freshers > 0 && <span className="grad-count">{freshers} fresher{freshers !== 1 && 's'}</span>}
+      </> : <span className="state">{coverageLabel(company)}</span>}
+      <ChevronDown size={16} className={expanded ? 'rotated' : ''}/>
+    </button>
+    {expanded && <div className="roles">
       <div className="links">
-        {internships > 0 && <span className="tag">{internships} internship{internships !== 1 && 's'}</span>}
-        {freshers > 0 && <span className="tag fresher">{freshers} fresher role{freshers !== 1 && 's'}</span>}
-        <LinkButton href={company.careersUrl || company.website}>{company.careersUrl ? 'Careers' : 'Website'}</LinkButton>
+        <span>{coverageLabel(company)}</span>
+        <LinkButton href={company.website}>Website</LinkButton>
+        <LinkButton href={company.careersUrl}>Careers</LinkButton>
       </div>
-    </div>
-    {(expanded || roles.length > 0) && <div className="roles">
-      {expanded && <>
-        {company.lastSuccessfulAt && <p>Last job check · {new Date(company.lastSuccessfulAt).toLocaleString()}</p>}
-        {company.nextCheckAt && <p>Next attempt · {Date.parse(company.nextCheckAt) <= Date.now() ? 'Queued' : new Date(company.nextCheckAt).toLocaleString()}</p>}
-        {!roles.length && <p>No confirmed openings yet.</p>}
-      </>}
-      {roles.slice(0, expanded ? roles.length : 1).map(job => <Role key={job.id} job={job}/>)}
-      {roles.length > 1 && <button className="more" onClick={() => setExpanded(!expanded)}>
-        {expanded ? 'Show less' : 'View all ' + roles.length + ' roles'}
-      </button>}
+      {company.lastSuccessfulAt && <p>Last job check · {new Date(company.lastSuccessfulAt).toLocaleString()}</p>}
+      {company.nextCheckAt && <p>Next attempt · {Date.parse(company.nextCheckAt) <= Date.now() ? 'Queued' : new Date(company.nextCheckAt).toLocaleString()}</p>}
+      {!roles.length && <p>No confirmed openings yet.</p>}
+      {roles.map(job => <Role key={job.id} job={job}/>)}
     </div>}
   </li>;
 }
@@ -119,6 +114,15 @@ function App() {
     return matches.sort((a, b) => b.roles.length - a.roles.length);
   }, [query, companies]);
 
+  const more = useRef(null);
+  useEffect(() => {
+    if (!more.current || !window.IntersectionObserver) return;
+    const observer = new IntersectionObserver(([entry]) => {
+      if (entry.isIntersecting) setLimit(n => n + PAGE_SIZE);
+    }, { rootMargin: '500px' });
+    observer.observe(more.current);
+    return () => observer.disconnect();
+  }, [limit, results.length]);
   const roleCount = results.reduce((sum, row) => sum + row.roles.length, 0);
   const coverage = status?.coverage;
   const online = !error && status?.monitoringEnabled && Date.now() - Date.parse(status.worker?.lastTickAt) < 30000;
@@ -135,9 +139,9 @@ function App() {
       </div>
     </div>
     {coverage && <details className="coverage">
-      <summary>{coverage.scheduled.toLocaleString()} companies scheduled hourly · {coverage.current.toLocaleString()} job sources checked in the last hour</summary>
+      <summary>{coverage.scheduled.toLocaleString()} companies · 1 min target · {coverage.current.toLocaleString()} job sources checked in the last minute</summary>
       <p>{coverage.pending.toLocaleString()} queued · {coverage.pageOnly.toLocaleString()} page changes only · {coverage.unresolved.toLocaleString()} without a confirmed source · {coverage.failed.toLocaleString()} retrying · {coverage.overdue.toLocaleString()} overdue</p>
-      <p>Job checks and website discovery run separately. A page change alone does not confirm an opening.</p>
+      <p>Checks run in a queue. Busy workers and rate limits can delay checks. A page change alone does not confirm an opening.</p>
       {online && status.worker.activeNames?.length > 0 && <p className="workers">Checking now · {status.worker.activeNames.join(' · ')}</p>}
     </details>}
     <div className="list-title" aria-live="polite">
@@ -149,7 +153,7 @@ function App() {
       {results.slice(0, limit).map(company => <CompanyRow key={company.id + ':' + query} company={company}/>)}
     </ul>
     {status && !results.length && <p className="empty">No matches. Try “internship”, “fresher” or a company name.</p>}
-    {results.length > limit && <button className="more load" onClick={() => setLimit(limit + PAGE_SIZE)}>Show more companies</button>}
+    {results.length > limit && <button ref={more} className="more load" onClick={() => setLimit(limit + PAGE_SIZE)}>Show more companies</button>}
     <p className="note">Listings come from public career sources. Check the employer’s page for availability, especially when a retry is pending.</p>
   </main>;
 }

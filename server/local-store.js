@@ -6,7 +6,8 @@ import { identifyWorkdayBoard } from './workday.js';
 import { identifyCareerBoard as identifyStandardBoard, identifyCareerProvider, parseCareerHttps } from './ats-connectors.js';
 import { normalizeCompanyName } from './company-discovery.js';
 
-export const HOURLY_INTERVAL_MINUTES = 60;
+export const POLL_INTERVAL_MINUTES = 1;
+const POLL_MS = POLL_INTERVAL_MINUTES * 60_000;
 const DAY_MS = 86_400_000;
 const HOUR_MS = 3_600_000;
 
@@ -106,7 +107,7 @@ function loadBundledDirectory(companiesPath, seedPath) {
       boardId,
       indiaWatchlist: Boolean(parsed.indiaWatchlist),
       category: parsed.category || null,
-      pollIntervalMinutes: HOURLY_INTERVAL_MINUTES,
+      pollIntervalMinutes: POLL_INTERVAL_MINUTES,
       monitoringEnabled: true,
       status: provider ? 'pending_sync' : 'queued_hourly',
       lastCheckedAt: null,
@@ -180,7 +181,7 @@ export async function createLocalStore({
             existing.careersUrl = safeHttps(savedCompany.careersUrl);
           }
           existing.monitoringEnabled = savedCompany.monitoringEnabled !== false;
-          existing.pollIntervalMinutes = HOURLY_INTERVAL_MINUTES;
+          existing.pollIntervalMinutes = POLL_INTERVAL_MINUTES;
           existing.status = savedCompany.status || existing.status;
           existing.lastCheckedAt = savedCompany.lastCheckedAt || null;
           existing.lastSuccessfulAt = savedCompany.lastSuccessfulAt || null;
@@ -203,7 +204,7 @@ export async function createLocalStore({
         } else {
           const custom = {
             ...savedCompany,
-            pollIntervalMinutes: HOURLY_INTERVAL_MINUTES,
+            pollIntervalMinutes: POLL_INTERVAL_MINUTES,
             monitoringEnabled: savedCompany.monitoringEnabled !== false,
             internshipCount: 0,
             fresherCount: 0,
@@ -240,8 +241,8 @@ export async function createLocalStore({
   const startup = new Date().toISOString();
   for (const c of companies) {
     if (!Number.isFinite(Date.parse(c.nextCheckAt))) c.nextCheckAt = startup;
-    if (!c.provider && !c.structuredCareers && c.status !== 'sync_failed' && c.lastCheckedAt) {
-      const due = Date.parse(c.lastCheckedAt) + HOUR_MS;
+    if (c.status !== 'sync_failed' && c.lastCheckedAt) {
+      const due = Date.parse(c.lastCheckedAt) + POLL_MS;
       if (due < Date.parse(c.nextCheckAt)) c.nextCheckAt = new Date(due).toISOString();
     }
   }
@@ -403,7 +404,7 @@ export async function createLocalStore({
         coverage.scheduled++;
         if (company.status === 'sync_failed') coverage.failed++;
         else if (company.status === 'monitored' && company.lastSuccessfulAt) {
-          if (Date.parse(company.lastSuccessfulAt) >= hourAgo) coverage.current++;
+          if (Date.parse(company.lastSuccessfulAt) >= now - POLL_MS) coverage.current++;
           else coverage.overdue++;
         } else if (company.status === 'careers_portal' && company.pageHash) coverage.pageOnly++;
         else if (company.status === 'pending_sync' || !company.lastCheckedAt) coverage.pending++;
@@ -432,7 +433,7 @@ export async function createLocalStore({
 
     return {
       monitoringEnabled,
-      intervalMinutes: HOURLY_INTERVAL_MINUTES,
+      intervalMinutes: POLL_INTERVAL_MINUTES,
       totalCompanies: companies.length,
       monitoredBoardsCount,
       structuredCount,
@@ -589,7 +590,7 @@ export async function createLocalStore({
     const filtered = [];
     for (const c of companies) {
       if (filter === 'with_openings' && c.activeRoleCount <= 0) continue;
-      if (filter === 'monitored' && (c.status !== 'monitored' || !c.lastSuccessfulAt || Date.parse(c.lastSuccessfulAt) < Date.now() - HOUR_MS)) continue;
+      if (filter === 'monitored' && (c.status !== 'monitored' || !c.lastSuccessfulAt || Date.parse(c.lastSuccessfulAt) < Date.now() - POLL_MS)) continue;
       if (filter === 'india' && !c.indiaWatchlist && (c.country || '').toLowerCase() !== 'india') continue;
       if (needle) {
         const hay = `${c.name} ${c.country || ''} ${c.category || ''}`.toLowerCase();
@@ -695,9 +696,9 @@ export async function createLocalStore({
         company.lastError = null;
       }
       company.monitoringEnabled = true;
-      company.pollIntervalMinutes = HOURLY_INTERVAL_MINUTES;
+      company.pollIntervalMinutes = POLL_INTERVAL_MINUTES;
       company.nextCheckAt = now;
-      pushActivity('updated', company, board ? `Connected ${board.provider} feed for hourly monitoring` : 'Queued for hourly check');
+      pushActivity('updated', company, board ? `Connected ${board.provider} feed for minute-based monitoring` : 'Queued for next check');
       schedulePersist();
       return compactCompany(company);
     }
@@ -712,7 +713,7 @@ export async function createLocalStore({
       boardId: board?.boardId || null,
       indiaWatchlist: false,
       category: null,
-      pollIntervalMinutes: HOURLY_INTERVAL_MINUTES,
+      pollIntervalMinutes: POLL_INTERVAL_MINUTES,
       monitoringEnabled: true,
       status: board ? 'pending_sync' : 'queued_hourly',
       lastCheckedAt: null,
@@ -728,7 +729,7 @@ export async function createLocalStore({
     companiesByKey.set(key, company);
     companiesById.set(company.id, company);
     companies.push(company);
-    pushActivity('added', company, 'Added to hourly monitoring');
+    pushActivity('added', company, 'Added to minute-based monitoring');
     schedulePersist();
     return compactCompany(company);
   }
@@ -823,14 +824,14 @@ export async function createLocalStore({
     company.structuredCareers = !company.provider;
     company.lastCheckedAt = checkedAt;
     company.lastSuccessfulAt = checkedAt;
-    company.nextCheckAt = new Date(Date.parse(checkedAt) + HOURLY_INTERVAL_MINUTES * 60_000).toISOString();
+    company.nextCheckAt = new Date(Date.parse(checkedAt) + POLL_MS).toISOString();
     company.failureCount = 0;
     company.lastError = null;
     lastBoardSyncAt = checkedAt;
     recomputeCompanyCounts(companyId);
 
     const summary = `${company.internshipCount} internship${company.internshipCount === 1 ? '' : 's'}, ${company.fresherCount} fresher role${company.fresherCount === 1 ? '' : 's'}`;
-    pushActivity('sync', company, `Hourly sync complete · ${summary}${added ? ` (+${added} new)` : ''}`);
+    pushActivity('sync', company, `Job sync complete · ${summary}${added ? ` (+${added} new)` : ''}`);
     schedulePersist();
     return { active: company.activeRoleCount, internships: company.internshipCount, freshers: company.fresherCount, added, updated, closed };
   }
@@ -839,7 +840,7 @@ export async function createLocalStore({
     const company = companiesById.get(companyId);
     if (!company) return;
     company.failureCount = (company.failureCount || 0) + 1;
-    const backoffMinutes = Math.min(HOURLY_INTERVAL_MINUTES, 5 * 2 ** Math.min(4, company.failureCount - 1));
+    const backoffMinutes = Math.min(60, 5 * 2 ** Math.min(4, company.failureCount - 1));
     const waitMs = Math.max(backoffMinutes * 60_000, Number.isFinite(retryAfterMs) ? retryAfterMs : 0);
     company.lastCheckedAt = checkedAt;
     company.nextCheckAt = new Date(Date.parse(checkedAt) + waitMs).toISOString();
@@ -881,7 +882,7 @@ export async function createLocalStore({
       if (owner) {
         company.status = company.provider ? 'sync_failed' : 'checked';
         company.lastError = 'This board is already linked to ' + owner.name;
-        company.nextCheckAt = new Date(Date.parse(checkedAt) + HOUR_MS).toISOString();
+        company.nextCheckAt = new Date(Date.parse(checkedAt) + POLL_MS).toISOString();
         schedulePersist();
         return;
       }
@@ -899,11 +900,11 @@ export async function createLocalStore({
     } else if (result?.status === 'unsupported') {
       company.status = 'careers_portal';
       if (!result.pageHash) company.pageHash = null;
-      company.nextCheckAt = new Date(Date.parse(checkedAt) + HOUR_MS).toISOString();
+      company.nextCheckAt = new Date(Date.parse(checkedAt) + POLL_MS).toISOString();
       company.lastError = null;
     } else {
       company.status = 'checked';
-      company.nextCheckAt = new Date(Date.parse(checkedAt) + HOUR_MS).toISOString();
+      company.nextCheckAt = new Date(Date.parse(checkedAt) + POLL_MS).toISOString();
       company.lastError = result?.message || 'No verified job source yet.';
     }
     schedulePersist();
@@ -944,7 +945,7 @@ export async function createLocalStore({
 
   function setMonitoringEnabled(enabled) {
     monitoringEnabled = Boolean(enabled);
-    pushActivity('monitor', null, monitoringEnabled ? 'Hourly monitoring enabled' : 'Hourly monitoring paused');
+    pushActivity('monitor', null, monitoringEnabled ? 'Monitoring enabled' : 'Monitoring paused');
     schedulePersist();
     return monitoringEnabled;
   }

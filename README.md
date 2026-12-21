@@ -23,13 +23,13 @@ While the supervisor runs, macOS caffeinate prevents idle sleep. Closing the lid
 
 ## Using the directory
 
-The full directory loads in one request. Companies with openings appear first. The browser displays 40 companies at a time to keep scrolling responsive. Use **Show more companies** to browse or type in the single search box to search the entire directory immediately.
+The full directory loads in one request. Companies with openings appear first. The browser displays 40 companies at a time to keep scrolling responsive. Scroll down to browse or type in the single search box to search the entire directory immediately.
 
 - Try `internships`, `software intern India`, `freshers`, or a company name. A company name can also find an employer with no confirmed openings.
 - Click a company name to see check times and all matching roles. Use **Apply for this role** to open the employer’s listing.
-- Results refresh every 30 seconds. A new installation starts with the directory and collects roles while running. Expand the hourly summary to see coverage and retries.
+- Results refresh every 30 seconds. A new installation starts with the directory and collects roles while running. Expand the monitor summary to see coverage and retries.
 
-All 12,473 directory entries have a recurring schedule. Hourly checks are a target. A pool of workers handles job feeds separately from website discovery. Slow sites, host rate limits and retries can delay an individual company. Failed checks back off and respect longer retry instructions from job feeds. Missing and unsupported sources stay in the discovery queue.
+All 12,473 directory entries have a recurring schedule. Each company becomes eligible for a new check one minute after a normal check. This is a queue, and a full pass through 12,473 companies can take much longer than a minute. The live counter shows successful job checks in the past minute. Continuous polling can use significant bandwidth. A pool of workers handles job feeds separately from website discovery. Slow sites, host rate limits and retries can delay an individual company. Failed checks back off and respect longer retry instructions from job feeds. Missing and unsupported sources stay in the discovery queue.
 
 The monitor supports Greenhouse, Lever, Ashby, SmartRecruiters, Recruitee and Workable. It also samples up to 12 Workday job details per check from supported public sitemaps. It can also read public JobPosting data and direct early-career links on confirmed career pages. A changed page alone does not establish an opening. A directory entry or a successful check cannot guarantee every role is available. Employers may block automated access, require JavaScript or omit deadlines. Always check eligibility and availability on the application page.
 
