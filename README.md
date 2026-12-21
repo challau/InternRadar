@@ -23,14 +23,15 @@ While the supervisor runs, macOS caffeinate prevents idle sleep. Closing the lid
 
 ## Using the directory
 
-- Search by role or company. Results are grouped by employer, with available website, careers and application links.
-- Select India to filter by job location. Global includes India. You can filter internships and fresher roles separately. Clear search and select Global and All companies to see the entire directory.
-- Choose **Find a company** to look up a company even if it has no openings. The India directory includes watchlist companies, while the India role filter checks job locations.
-- Expand the monitor summary to see which companies are being checked right now. The counts help you distinguish job checks in the last hour, web page changes, retries, unresolved employers, overdue feeds and queued work. Expand a company for its check details.
+The full directory loads in one request. Companies with openings appear first. The browser displays 40 companies at a time to keep scrolling responsive. Use **Show more companies** to browse or type in the single search box to search the entire directory immediately.
+
+- Try `internships`, `software intern India`, `freshers`, or a company name. A company name can also find an employer with no confirmed openings.
+- Click a company name to see check times and all matching roles. Use **Apply for this role** to open the employer’s listing.
+- Results refresh every 30 seconds. A new installation starts with the directory and collects roles while running. Expand the hourly summary to see coverage and retries.
 
 All 12,473 directory entries have a recurring schedule. Hourly checks are a target. A pool of workers handles job feeds separately from website discovery. Slow sites, host rate limits and retries can delay an individual company. Failed checks back off and respect longer retry instructions from job feeds. Missing and unsupported sources stay in the discovery queue.
 
-The monitor supports Greenhouse, Lever, Ashby, SmartRecruiters, Recruitee and Workable. It can also read public JobPosting data and direct early-career links on confirmed career pages. A changed page alone does not establish an opening. A directory entry or a successful check cannot guarantee every role is available. Employers may block automated access, require JavaScript or omit deadlines. Always check eligibility and availability on the application page.
+The monitor supports Greenhouse, Lever, Ashby, SmartRecruiters, Recruitee and Workable. It also samples up to 12 Workday job details per check from supported public sitemaps. It can also read public JobPosting data and direct early-career links on confirmed career pages. A changed page alone does not establish an opening. A directory entry or a successful check cannot guarantee every role is available. Employers may block automated access, require JavaScript or omit deadlines. Always check eligibility and availability on the application page.
 
 A complete feed can confirm removals. Published deadlines expire automatically. Incomplete results cannot confirm closure. During transient failures the last known jobs remain visible with a retry label for up to six hours. The site hides unconfirmed roles until the source confirms them again.
 

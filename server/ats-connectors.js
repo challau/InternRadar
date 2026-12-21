@@ -8,6 +8,7 @@ const MAX_PAGES = 100;
 const PAGE_SIZE = 100;
 const ATS_HOSTS = new Map([
   ['boards.greenhouse.io', 'greenhouse'],
+  ['boards.eu.greenhouse.io', 'greenhouse'],
   ['job-boards.greenhouse.io', 'greenhouse'],
   ['boards-api.greenhouse.io', 'greenhouse'],
   ['job-boards.eu.greenhouse.io', 'greenhouse'],
@@ -143,7 +144,7 @@ export function officialApplicationURL(source, value) {
 
   switch (provider) {
     case 'greenhouse':
-      official = (['boards.greenhouse.io', 'job-boards.greenhouse.io', 'job-boards.eu.greenhouse.io'].includes(host) &&
+      official = (['boards.greenhouse.io', 'boards.eu.greenhouse.io', 'job-boards.greenhouse.io', 'job-boards.eu.greenhouse.io'].includes(host) &&
         pathMatchesBoard && second === 'jobs' && Boolean(third)) ||
         (Boolean(websiteHost) && (host === websiteHost || host.endsWith(`.${websiteHost}`)) &&
           /^\d+$/.test(url.searchParams.get('gh_jid') || ''));
@@ -389,7 +390,8 @@ function plainLocation(value) {
 
 function mapGreenhouse(raw) {
   return {
-    id:raw.id, title:raw.title, urls:[raw.absolute_url], description:raw.content,
+    id:raw.id, title:raw.title, urls:[typeof raw.absolute_url === 'string'
+      ? raw.absolute_url.replace(/^http:\/\//i, 'https://') : raw.absolute_url], description:raw.content,
     locations:[plainLocation(raw.location), ...(raw.offices || []).map(plainLocation)],
     posted:raw.first_published, updated:raw.updated_at, hidden:raw.internal_job_id === null
   };

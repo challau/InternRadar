@@ -1,3 +1,4 @@
+import { readWorkday, identifyWorkdayBoard } from './workday.js';
 import { collectPublicListings, officialApplicationURL } from './ats-connectors.js';
 import { discoverOfficialSource } from './company-discovery.js';
 import { recordsFromListings } from './verified-monitor.js';
@@ -36,6 +37,10 @@ export async function syncCompanyBoard(store, company, options = {}) {
   const now = options.now || new Date().toISOString();
   const source = buildSourceDescriptor(company);
   try {
+    if (company.provider === 'workday') {
+      const records = await readWorkday(company, options);
+      return store.reconcileCompanyJobs(company.id, records, options.now || new Date().toISOString(), { complete: false });
+    }
     const rawListings = await collectPublicListings(source, {
       fetcher: options.fetcher,
       requestTimeoutMs: options.requestTimeoutMs || 30_000,
@@ -63,6 +68,12 @@ export async function checkCompanyWebsite(store, company, options = {}) {
     const result = await discoverOfficialSource(company.name, company, {
       fetchPage: options.fetchPage,
       includeCareerPage: true,
+      additionalBoard: identifyWorkdayBoard,
+      scorePage(page, website) {
+        page.inspection = inspectCareerPage(page, website);
+        const { records } = page.inspection;
+        return records === null ? 0 : records.length + 1;
+      },
       search: options.search || (async (name) => {
         const label = name.toLowerCase().replace(/[^a-z0-9]/g, '');
         const domains = company.indiaWatchlist ? ['in', 'com', 'io'] : ['com', 'io', 'in'];
@@ -82,7 +93,7 @@ export async function checkCompanyWebsite(store, company, options = {}) {
       return result;
     }
     if (!result.source && result.page) {
-      const { records, pageHash } = inspectCareerPage(result.page, result.website);
+      const { records, pageHash } = result.page.inspection || inspectCareerPage(result.page, result.website);
       result.pageHash = pageHash;
       store.recordDiscoveryResult(company.id, result, now);
       if (records !== null) store.reconcileCompanyJobs(company.id, records, now, { complete: false });

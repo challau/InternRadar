@@ -200,3 +200,21 @@ test('unresolvable bare domain can recover through the matching www homepage on 
   assert.deepEqual(urls,['https://www.example.com/','https://www.example.com/karriere']);
   assert.equal(c.status,'careers_portal');
 });
+
+test('full directory includes empty employers and compact active early-career roles only', async t => {
+  const { store } = await fixture(t);
+  const c = store.companies[1];
+  store.reconcileCompanyJobs(c.id, [
+    {external_job_id:'a',title:'Data Intern',description:'Long description'},
+    {external_job_id:'b',title:'Graduate Engineer'},
+    {external_job_id:'c',title:'Senior Engineer'},
+  ], new Date().toISOString());
+  const list = () => store.queryCompanies({limit:'all',includeRoles:'yes'}).items;
+  const rows = list();
+  assert.equal(rows.length, store.companies.length);
+  assert.deepEqual(rows[0].roles.map(job => job.roleType).sort(), ['fresher','internship']);
+  assert.ok(rows.slice(1).every(row => row.roles.length === 0));
+  assert.ok(!('description' in rows[0].roles[0]));
+  store.reconcileCompanyJobs(c.id, [], new Date().toISOString());
+  assert.ok(list().every(row => row.roles.length === 0));
+});

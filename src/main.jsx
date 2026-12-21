@@ -1,6 +1,7 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { ChevronDown, ChevronLeft, ChevronRight, ExternalLink, Radar, Search } from 'lucide-react';
+import { ChevronDown, ExternalLink, Radar, Search } from 'lucide-react';
+import { scoreRoleMatch } from '../shared/early-career.js';
 import './app.css';
 
 const PAGE_SIZE = 40;
@@ -26,7 +27,7 @@ function LinkButton({ href, children, primary = false }) {
 function Role({ job }) {
   return <article className="job">
     <div className="job-heading"><strong>{job.title}</strong><span className="tag">{job.roleType === 'internship' ? 'Internship' : 'Fresher'}</span></div>
-    <p>{job.location || 'Location not provided'} · Deadline {date(job.deadline)}</p>
+    <p>{job.location || 'Location not provided'}{job.deadline && ' · Deadline ' + date(job.deadline)}</p>
     {job.applyUrl ? <LinkButton href={job.applyUrl} primary>Apply for this role</LinkButton> : <p>Application link unavailable</p>}
   </article>;
 }
@@ -39,136 +40,116 @@ function coverageLabel(company) {
   return 'Looking for a job source';
 }
 
-function CompanyRow({ company, searchResults }) {
+function CompanyRow({ company }) {
   const [expanded, setExpanded] = useState(false);
-  const [detail, setDetail] = useState(null);
-  const [error, setError] = useState('');
-  useEffect(() => {
-    if (!expanded || searchResults) return;
-    const controller = new AbortController();
-    get('/api/companies/' + encodeURIComponent(company.id), controller.signal)
-      .then(data => { setDetail(data); setError(''); })
-      .catch(err => { if (err.name !== 'AbortError') setError(err.message); });
-    return () => controller.abort();
-  }, [expanded, searchResults, company.id, company.lastCheckedAt, company.activeRoleCount]);
-  const roles = searchResults ? company.roles : expanded ? detail?.roles : [];
+  const { roles } = company;
+  const internships = roles.filter(role => role.roleType === 'internship').length;
+  const freshers = roles.length - internships;
   return <li className="company">
     <div className="company-row">
       <div className="company-title">
-        {searchResults ? <h2>{company.name}</h2> : <button className="name-button" onClick={() => setExpanded(!expanded)} aria-expanded={expanded}>
+        <button className="name-button" onClick={() => setExpanded(!expanded)} aria-expanded={expanded}>
           {company.name} <ChevronDown size={17} className={expanded ? 'rotated' : ''}/>
-        </button>}
-        <p>{coverageLabel(company)}{searchResults ? ' · ' + company.roles.length + ' matching' : company.activeRoleCount ? ' · ' + company.activeRoleCount + ' openings' : ''}</p>
+        </button>
+        <p>{coverageLabel(company)}</p>
       </div>
       <div className="links">
-        <LinkButton href={company.website}>Website</LinkButton>
-        {company.careersUrl ? <LinkButton href={company.careersUrl}>Careers</LinkButton> : <span className="unavailable">Careers link unavailable</span>}
+        {internships > 0 && <span className="tag">{internships} internship{internships !== 1 && 's'}</span>}
+        {freshers > 0 && <span className="tag fresher">{freshers} fresher role{freshers !== 1 && 's'}</span>}
+        <LinkButton href={company.careersUrl || company.website}>{company.careersUrl ? 'Careers' : 'Website'}</LinkButton>
       </div>
     </div>
-    {(searchResults || expanded) && <div className="roles">
-      {company.lastSuccessfulAt && <p>Last job check · {new Date(company.lastSuccessfulAt).toLocaleString()}</p>}
-      {company.pageChangedAt && <p>Career page changed · {new Date(company.pageChangedAt).toLocaleString()}</p>}
-      {!searchResults && company.nextCheckAt && <p>{Date.parse(company.nextCheckAt) <= Date.now() ? 'Waiting for a worker' : 'Next attempt · ' + new Date(company.nextCheckAt).toLocaleString()}</p>}
-      {error && <p className="error">{error}</p>}
-      {!roles && !error && <p>Loading roles…</p>}
-      {roles?.length ? roles.map(job => <Role key={job.id} job={job}/>) : roles && <p>No verified open internships or fresher roles found.</p>}
+    {(expanded || roles.length > 0) && <div className="roles">
+      {expanded && <>
+        {company.lastSuccessfulAt && <p>Last job check · {new Date(company.lastSuccessfulAt).toLocaleString()}</p>}
+        {company.nextCheckAt && <p>Next attempt · {Date.parse(company.nextCheckAt) <= Date.now() ? 'Queued' : new Date(company.nextCheckAt).toLocaleString()}</p>}
+        {!roles.length && <p>No confirmed openings yet.</p>}
+      </>}
+      {roles.slice(0, expanded ? roles.length : 1).map(job => <Role key={job.id} job={job}/>)}
+      {roles.length > 1 && <button className="more" onClick={() => setExpanded(!expanded)}>
+        {expanded ? 'Show less' : 'View all ' + roles.length + ' roles'}
+      </button>}
     </div>}
   </li>;
 }
 
 function App() {
   const [input, setInput] = useState('');
-  const [query, setQuery] = useState('');
-  const [region, setRegion] = useState('all');
-  const [kind, setKind] = useState('directory');
-  const showRoles = kind !== 'companies' && (Boolean(query) || kind !== 'directory' || region === 'india');
-  const [page, setPage] = useState(1);
-  const requestKey = JSON.stringify([query, region, kind, page]);
-  const [response, setResult] = useState(null);
-  const result = response?.key === requestKey ? response.data : null;
+  const [limit, setLimit] = useState(PAGE_SIZE);
+  const [companies, setCompanies] = useState([]);
   const [status, setStatus] = useState(null);
   const [error, setError] = useState('');
-  const [loading, setLoading] = useState(true);
-
-  useEffect(() => {
-    if (input.trim() === query) return;
-    const timer = setTimeout(() => { setQuery(input.trim()); setPage(1); }, 250);
-    return () => clearTimeout(timer);
-  }, [input, query]);
-
   useEffect(() => {
     const controller = new AbortController();
-    const params = new URLSearchParams({ page: String(page), limit: String(PAGE_SIZE) });
-    let endpoint;
-    if (showRoles) {
-      endpoint = '/api/roles';
-      params.set('q', query);
-      params.set('roleType', kind === 'directory' ? 'all' : kind);
-      params.set('group', 'company');
-      if (region === 'india') params.set('country', 'India');
-    } else {
-      endpoint = '/api/companies';
-      params.set('sort', 'alpha');
-      if (query) params.set('q', query);
-      if (region === 'india') params.set('filter', 'india');
-    }
-    setLoading(true);
+    let timer;
     async function refresh() {
       try {
         const [data, monitor] = await Promise.all([
-          get(endpoint + '?' + params, controller.signal),
+          get('/api/companies?limit=all&includeRoles=yes', controller.signal),
           get('/api/status', controller.signal),
         ]);
-        if (!controller.signal.aborted) { setResult({ key: requestKey, data }); setStatus(monitor); setError(''); }
+        setCompanies(data.items);
+        setStatus(monitor);
+        setError('');
       } catch (err) {
-        if (err.name !== 'AbortError') { setStatus(null); setResult(null); setError('Local monitor unavailable. Retrying automatically.'); }
+        if (!controller.signal.aborted) setError('Monitor unavailable. Retrying automatically.');
       } finally {
-        if (!controller.signal.aborted) setLoading(false);
+        if (!controller.signal.aborted) timer = setTimeout(refresh, 30000);
       }
     }
-    void refresh();
-    const timer = setInterval(refresh, 30_000);
-    return () => { controller.abort(); clearInterval(timer); };
-  }, [query, region, page, showRoles, kind, requestKey]);
+    refresh();
+    return () => { controller.abort(); clearTimeout(timer); };
+  }, []);
 
+  const query = input.trim().toLowerCase();
+  const results = useMemo(() => {
+    if (!query) return companies;
+    const internships = /\bintern(?:s|ships?)?\b/.test(query);
+    const freshers = /\b(?:freshers?|new grads?|entry[- ]level)\b/.test(query);
+    const terms = query.replace(/\b(?:intern(?:s|ships?)?|freshers?|new grads?|entry[- ]level)\b/g, '').trim();
+    const matches = [];
+    for (const company of companies) {
+      const roles = company.roles.filter(role =>
+        (internships === freshers || role.roleType === (internships ? 'internship' : 'fresher')) &&
+        scoreRoleMatch({ ...role, companyName: company.name }, terms) > 0);
+      if (roles.length || (!internships && !freshers && company.name.toLowerCase().includes(query))) {
+        matches.push({ ...company, roles });
+      }
+    }
+    return matches.sort((a, b) => b.roles.length - a.roles.length);
+  }, [query, companies]);
+
+  const roleCount = results.reduce((sum, row) => sum + row.roles.length, 0);
   const coverage = status?.coverage;
-  const online = status?.monitoringEnabled && Date.now() - Date.parse(status.worker?.lastTickAt) < 30000;
-  const pages = Math.max(1, Math.ceil((result?.total || 0) / PAGE_SIZE));
+  const online = !error && status?.monitoringEnabled && Date.now() - Date.parse(status.worker?.lastTickAt) < 30000;
   return <main className="shell">
     <header className="header">
       <div className="brand"><span className="brand-icon"><Radar size={23}/></span><div><h1>InternRadar</h1><p>Internships and fresher roles</p></div></div>
       <div className="indicator"><i className={online ? 'on' : ''}/>{online ? 'Monitor running' : error ? 'Offline' : !status ? 'Connecting' : status.monitoringEnabled ? 'Waiting for monitor' : 'Monitor paused'}</div>
     </header>
+    <div className="controls">
+      <div className="search-box"><Search size={22}/>
+        <input aria-label="Search internships and fresher roles" type="search" maxLength={160} value={input}
+          onChange={e => { setInput(e.target.value); setLimit(PAGE_SIZE); }}
+          placeholder="Search by role, company or location"/>
+      </div>
+    </div>
     {coverage && <details className="coverage">
-      <summary>{coverage.scheduled.toLocaleString()} companies scheduled · {coverage.current.toLocaleString()} job sources checked in the last hour</summary>
+      <summary>{coverage.scheduled.toLocaleString()} companies scheduled hourly · {coverage.current.toLocaleString()} job sources checked in the last hour</summary>
       <p>{coverage.pending.toLocaleString()} queued · {coverage.pageOnly.toLocaleString()} page changes only · {coverage.unresolved.toLocaleString()} without a confirmed source · {coverage.failed.toLocaleString()} retrying · {coverage.overdue.toLocaleString()} overdue</p>
       <p>Job checks and website discovery run separately. A page change alone does not confirm an opening.</p>
       {online && status.worker.activeNames?.length > 0 && <p className="workers">Checking now · {status.worker.activeNames.join(' · ')}</p>}
     </details>}
-    <div className="controls">
-      <div className="search-box"><Search size={19}/><label className="sr-only" htmlFor="search">{kind === 'companies' ? 'Find a company' : 'Search roles'}</label>
-        <input id="search" type="search" value={input} onChange={e => setInput(e.target.value)} placeholder={kind === 'companies' ? 'Company name' : 'Search roles or companies'}/>
-      </div>
-      <label className="region"><span className="sr-only">Show</span><select value={kind} onChange={e => { setKind(e.target.value); setPage(1); }}>
-        <option value="directory">{query || region === 'india' ? 'All matching roles' : 'All companies'}</option>
-        <option value="companies">Find a company</option>
-        <option value="all">All openings</option><option value="internship">Internships</option><option value="fresher">Freshers</option>
-      </select></label>
-      <label className="region">Region <select value={region} onChange={e => { setRegion(e.target.value); setPage(1); }}><option value="all">Global</option><option value="india">India</option></select></label>
-    </div>
-    <div className="list-title"><h2>{showRoles ? 'Matching companies' : 'Company directory'}</h2>
-      <span>{loading ? 'Loading…' : (result?.total || 0).toLocaleString() + ' companies'}{showRoles && !loading && result?.roleTotal != null ? ' · ' + result.roleTotal.toLocaleString() + ' roles' : ''}</span>
+    <div className="list-title" aria-live="polite">
+      <h2>{query ? 'Search results' : 'All companies'}</h2>
+      <span>{status ? results.length.toLocaleString() + (results.length === 1 ? ' company · ' : ' companies · ') + roleCount.toLocaleString() + (roleCount === 1 ? ' role' : ' roles') : error ? '' : 'Loading…'}</span>
     </div>
     {error && <p className="error" role="alert">{error}</p>}
-    {!loading && result?.items?.length > 0 && <ul className="company-list">
-      {result.items.map(company => <CompanyRow key={company.id + ':' + query} company={company} searchResults={showRoles}/>)}
-    </ul>}
-    {!loading && !error && result && !result.items.length && <p className="empty">{showRoles ? 'No matching openings yet. Choose “Find a company” to see its monitoring status.' : 'No matching companies.'}</p>}
-    <div className="pagination">
-      <button disabled={page <= 1} onClick={() => { setPage(page - 1); window.scrollTo(0, 0); }}><ChevronLeft size={16}/> Previous</button>
-      <span>Page {page} of {pages}</span>
-      <button disabled={page >= pages} onClick={() => { setPage(page + 1); window.scrollTo(0, 0); }}>Next <ChevronRight size={16}/></button>
-    </div>
+    <ul className="company-list">
+      {results.slice(0, limit).map(company => <CompanyRow key={company.id + ':' + query} company={company}/>)}
+    </ul>
+    {status && !results.length && <p className="empty">No matches. Try “internship”, “fresher” or a company name.</p>}
+    {results.length > limit && <button className="more load" onClick={() => setLimit(limit + PAGE_SIZE)}>Show more companies</button>}
     <p className="note">Listings come from public career sources. Check the employer’s page for availability, especially when a retry is pending.</p>
   </main>;
 }

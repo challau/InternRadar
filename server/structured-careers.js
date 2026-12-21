@@ -47,13 +47,17 @@ function date(value) {
 }
 
 export function normalizeStructuredJobs(html, pageUrl, website, now = Date.now()) {
+  return normalizeStructuredPostings(structuredJobPostings(html), pageUrl, website, now);
+}
+
+export function normalizeStructuredPostings(postings, pageUrl, website, now = Date.now()) {
   const root = new URL(website);
   const baseHost = hostGroup(root.hostname);
   const allowedHosts = new Set([baseHost]);
   for (const prefix of ['careers.', 'career.', 'jobs.', 'job.', 'work.', 'recruiting.', 'join.']) allowedHosts.add(prefix + baseHost);
   const seen = new Set();
   const records = [];
-  for (const job of structuredJobPostings(html)) {
+  for (const job of postings) {
     const title = plain(job.title || job.name);
     const description = plain(job.description);
     const url = officialUrl(job.url || job['@id'], pageUrl, allowedHosts);
@@ -103,7 +107,7 @@ export function inspectCareerPage({ html, url }, website) {
   const pageHash = createHash('sha256').update(plain(visible)).digest('hex');
   const postings = structuredJobPostings(html);
   // An empty or JavaScript-only page cannot establish that previous jobs closed.
-  const records = normalizeStructuredJobs(html, url.href, website);
+  const records = normalizeStructuredPostings(postings, url.href, website);
   const host = hostGroup(new URL(website).hostname);
   const hosts = new Set([host, ...['careers', 'career', 'jobs', 'job', 'work', 'recruiting', 'join'].map(p => p + '.' + host)]);
   const seen = new Set(records.map(job => job.application_url));

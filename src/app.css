@@ -75,3 +75,15 @@ button:disabled{opacity:.45;cursor:default}
 .coverage summary{cursor:pointer}
 .coverage p{margin-top:5px}
 @media(max-width:680px){.search-box{flex-basis:100%}.region select{padding:9px 6px;max-width:145px}.controls{gap:8px}.region{gap:5px}.region:last-child{margin-left:auto}}
+.coverage{margin:0 0 24px}
+.search-box input{padding:17px 0;font-size:16px}
+.company{content-visibility:auto;contain-intrinsic-size:auto 100px;overflow-wrap:anywhere}
+.company-title p{margin-top:4px;font-size:12px}
+.fresher{background:#25364c;color:#b5d6ff}
+.more{color:#70dcb7;border:0;background:none;padding:8px 0;font-size:14px}
+.more:hover{text-decoration:underline}
+.load{display:block;margin:18px auto;border:1px solid #34453e;border-radius:8px;padding:12px 20px}
+@media(min-width:680px){
+  .job{grid-template-columns:1fr auto;align-items:center}
+  .job .link-button{grid-column:2;grid-row:1/3}
+}

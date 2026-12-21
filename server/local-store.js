@@ -2,12 +2,17 @@ import { readFileSync } from 'node:fs';
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { classifyEarlyCareerRole, scoreRoleMatch } from '../shared/early-career.js';
-import { identifyCareerBoard, identifyCareerProvider, parseCareerHttps } from './ats-connectors.js';
+import { identifyWorkdayBoard } from './workday.js';
+import { identifyCareerBoard as identifyStandardBoard, identifyCareerProvider, parseCareerHttps } from './ats-connectors.js';
 import { normalizeCompanyName } from './company-discovery.js';
 
 export const HOURLY_INTERVAL_MINUTES = 60;
 const DAY_MS = 86_400_000;
 const HOUR_MS = 3_600_000;
+
+function identifyCareerBoard(url) {
+  return identifyStandardBoard(url) || identifyWorkdayBoard(url);
+}
 
 function slugId(name, index) {
   const slug = String(name || '')
@@ -571,6 +576,7 @@ export async function createLocalStore({
     q = '',
     filter = 'all',
     sort = 'openings',
+    includeRoles = 'no',
     page = 1,
     limit = 60,
   } = {}) {
@@ -610,8 +616,21 @@ export async function createLocalStore({
       ? filtered
       : filtered.slice((parsedPage - 1) * parsedLimit, parsedPage * parsedLimit);
 
+    const items = slice.map(compactCompany);
+    if (includeRoles === 'yes') {
+      const rows = new Map(items.map(item => {
+        item.roles = [];
+        return [item.id, item];
+      }));
+      for (const job of jobsById.values()) {
+        const row = rows.get(job.companyId);
+        if (!row || job.status !== 'active') continue;
+        const { id, title, roleType, location, country, workMode, deadline, applyUrl } = job;
+        row.roles.push({ id, title, roleType, location, country, workMode, deadline, applyUrl });
+      }
+    }
     return {
-      items: slice.map(compactCompany),
+      items,
       total,
       page: loadAll ? 1 : parsedPage,
       pageSize: loadAll ? total : parsedLimit,
@@ -655,7 +674,7 @@ export async function createLocalStore({
     const board = rawCareer ? identifyCareerBoard(rawCareer) : null;
     if (input.careerUrl && !board) {
       throw Object.assign(
-        new Error('Enter a supported Greenhouse, Lever, Ashby, SmartRecruiters, Recruitee, or Workable board URL.'),
+        new Error('Enter a supported Greenhouse, Lever, Ashby, SmartRecruiters, Recruitee, Workday, or Workable board URL.'),
         { status: 400 },
       );
     }

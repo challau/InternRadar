@@ -96,7 +96,33 @@ const textContent = (text) => decodeHtml(text.replace(/<[^>]*>/g, ' ')).trim();
 function normalizedBrand(value) {
   return String(value).normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase()
     .replace(/[^\p{L}\p{N}]+/gu, ' ').trim()
-    .replace(/\s+(?:(?:inc|llc|ltd|limited|corp|corporation|plc|gmbh|pvt|co|ag)\s*)+$/i, '');
+    .replace(/(?: (?:inc|incorporated|llc|llp|(?:private ?|pvt ?)?(?:ltd|limited)|corp|corporation|plc|gmbh|pvt|co|ag))+$/, '');
+}
+
+// An abbreviation is only a domain hint. The page must still identify the full employer.
+function employerName(name) {
+  const match = name.match(/^(.+?)\s*\(([A-Z]{3,8})\)$/);
+  const expanded = normalizedBrand(match?.[1] || name);
+  const initials = expanded.split(' ').map(word => word[0]).join('');
+  if (match && initials === match[2].toLowerCase()) return { brand: expanded, initials };
+  return { brand: normalizedBrand(name) };
+}
+
+export function localWebsiteCandidates(name, company = {}) {
+  const { brand, initials } = employerName(name);
+  const label = brand.replace(/ /g, '');
+  if (!/^[a-z0-9]{4,63}$/.test(label)) return [];
+  const india = company.indiaWatchlist || /^(?:IN|India)$/i.test(company.country || '');
+  const suffixes = india ? ['in', 'com', 'co.in', 'io'] : ['com', 'io', 'in'];
+  const hosts = suffixes.map(suffix => label + '.' + suffix);
+  if (initials) hosts.unshift(initials + '.com');
+  if (brand.endsWith(' technologies')) hosts.unshift(label.slice(0, -12) + '.com');
+  if (/ (?:ai|games|studio)$/.test(brand)) hosts.unshift(brand.replace(/ (\w+)$/, '.$1').replace(/ /g, ''));
+  // Failed fetches increment failureCount. Unconfirmed pages reset it and retry hourly.
+  const hour = Math.floor(Date.parse(company.lastCheckedAt) / 3_600_000);
+  const turn = company.failureCount || (Number.isFinite(hour) ? hour : 0);
+  const offset = turn % hosts.length;
+  return [...hosts.slice(offset), ...hosts.slice(0, offset)].map(host => 'https://' + host);
 }
 
 function organizationNames(html) {
@@ -124,14 +150,33 @@ function organizationNames(html) {
 }
 
 export function provesCompanyIdentity(name, website, html, fromDirectory = false) {
-  const brand = normalizedBrand(name);
+  const { brand } = employerName(name);
   if (!brand) return false;
   const compactBrand = brand.replace(/\s+/g, '');
-  const domainLabel = companyRoot(website.hostname).split('.')[0].replace(/-/g, '');
-  if (!fromDirectory && domainLabel !== compactBrand) return false;
-  if ([...organizationNames(html)].some((candidate) => normalizedBrand(candidate) === brand)) return true;
-  const title = normalizedBrand(textContent(html.match(/<title\b[^>]*>([\s\S]*?)<\/title\s*>/i)?.[1] || ''));
-  return ` ${title} `.includes(` ${brand} `);
+  const root = companyRoot(website.hostname);
+  const domainLabel = root.split('.')[0].replace(/-/g, '');
+  const rawTitle = textContent(html.match(/<title\b[^>]*>([\s\S]*?)<\/title\s*>/i)?.[1] || '');
+  const title = normalizedBrand(rawTitle);
+  const labels = [...organizationNames(html)];
+  if (fromDirectory) {
+    if (labels.some(candidate => normalizedBrand(candidate) === brand)) return true;
+    if (` ${title} `.includes(` ${brand} `)) return true;
+    if (compactBrand.length < 4 || domainLabel !== compactBrand) return false;
+  } else {
+    const exactDomain = domainLabel === compactBrand && /^[^.]+\.(?:[a-z]{2,}|co\.[a-z]{2})$/.test(root);
+    if (!exactDomain && !localWebsiteCandidates(name).includes('https://' + root)) return false;
+  }
+  for (const [tag] of html.matchAll(/<meta\b[^>]{0,1000}>/gi)) {
+    if (!/\bproperty\s*=\s*["']og:site_name["']/i.test(tag)) continue;
+    labels.push(decodeHtml(tag.match(/\bcontent\s*=\s*["']([^"']+)/i)?.[1] || ''));
+  }
+  // A guessed host needs an exact brand, never a substring or a shared prefix.
+  const matches = label => employerName(label).brand.replace(/ /g, '') === compactBrand;
+  if (!fromDirectory) {
+    if (labels.length) return labels.some(matches);
+    return rawTitle.split(/\s+[-–—|:]\s+|[|:]/).some(matches);
+  }
+  return [title, ...labels].some(label => matches(label) || normalizedBrand(label).split(' ').includes(compactBrand));
 }
 
 function addUrl(links, page, value, label) {
@@ -154,6 +199,14 @@ export function discoveryLinks(html, page) {
     const source = embed[1] ?? embed[2] ?? embed[3];
     if (identifyCareerProvider(source)) addUrl(links, page, source, 'Careers');
     if (links.size >= 650) break;
+  }
+  // Public board widgets often keep their endpoint in serialized page data.
+  // Never execute the script or follow arbitrary URLs from it.
+  const data = content.replace(/\\(?:u002[fF]|\/)/g, '/').replace(/\\u0026/g, '&');
+  for (const [raw] of data.matchAll(/https:\/\/(?:boards-api(?:\.eu)?\.greenhouse\.io\/v1\/boards|(?:job-)?boards(?:\.eu)?\.greenhouse\.io|api(?:\.eu)?\.lever\.co\/v0\/postings|jobs(?:\.eu)?\.lever\.co|api\.ashbyhq\.com\/posting-api\/job-board|jobs\.ashbyhq\.com)\/[^"'<>\s\\]{1,500}/gi)) {
+    if (links.size >= 675) break;
+    const board = identifyCareerBoard(decodeHtml(raw));
+    if (board && !links.has(board.careerUrl)) addUrl(links, page, board.careerUrl, 'Embedded board');
   }
   return [...links.values()];
 }
@@ -206,6 +259,8 @@ export async function discoverOfficialSource(name, company, options = {}) {
   const knownSite = companySite(directoryHttps(company?.website), blocked);
   const candidates = knownSite ? [knownSite.href] : await (options.search || searchOfficialSite)(name, options);
   if (!candidates) return { status: 'needs_review', message: 'Set the search provider key to discover companies without a directory website.' };
+  const canRecover = knownSite && options.search && !company.provider && !company.careersUrl &&
+    !company.lastSuccessfulAt && (company.status === 'checked' || company.lastError?.includes('ENOTFOUND'));
   const visited = new Set();
   let transientError;
   for (const candidate of candidates) {
@@ -219,15 +274,31 @@ export async function discoverOfficialSource(name, company, options = {}) {
     const home = new URL(input.origin);
     // A failed DNS lookup can mean only the www or bare form is available.
     // Retry the alternate form on a later cycle with the same identity and robots checks.
-    if (knownSite && company.lastError?.includes('ENOTFOUND') && company.failureCount % 2 === 1 &&
+    const fromDirectory = input.href === knownSite?.href;
+    if (fromDirectory && company.lastError?.includes('ENOTFOUND') && company.failureCount % 2 === 1 &&
         (input.hostname === root || input.hostname === 'www.' + root)) {
       home.hostname = input.hostname === root ? 'www.' + root : root;
     }
     try {
-      const status = await examineCompanySite(name, home, input, !!knownSite, { ...options, allowedHosts });
-      if (status) return status;
+      const result = await examineCompanySite(name, home, input, fromDirectory, { ...options, allowedHosts });
+      if (!result) continue;
+      if (result.status !== 'unconfirmed') {
+        if (!knownSite || fromDirectory) return result;
+        if (result.source || result.page) return { ...result, recoveredWebsite: true };
+        continue;
+      }
     } catch (error) {
-      if (!['INVALID_DESTINATION', 'ROBOTS_DISALLOWED', 'UNUSABLE_RESPONSE'].includes(error.code)) transientError = error;
+      options.signal?.throwIfAborted();
+      if ((!knownSite || fromDirectory) && !['INVALID_DESTINATION', 'ROBOTS_DISALLOWED', 'UNUSABLE_RESPONSE'].includes(error.code)) {
+        transientError = error;
+      }
+      if (error.code !== 'ENOTFOUND') continue;
+    }
+    // Only retry a different domain after a repeated failed lookup or a confirmed
+    // identity mismatch. Never work around robots rules, noindex, or rate limits.
+    if (fromDirectory && canRecover) {
+      options.signal?.throwIfAborted();
+      candidates.push(...(await options.search(name, options) || []));
     }
   }
   if (transientError) throw transientError;
@@ -236,10 +307,17 @@ export async function discoverOfficialSource(name, company, options = {}) {
 
 async function examineCompanySite(name, home, searchResult, fromDirectory, options) {
   const site = await htmlPage(home, options);
-  if (!site || !provesCompanyIdentity(name, site.url, site.html, fromDirectory)) return null;
+  if (!site) return null;
+  if (!provesCompanyIdentity(name, site.url, site.html, fromDirectory)) return { status: 'unconfirmed' };
   const website = site.url.origin;
   const links = discoveryLinks(site.html, site.url);
-  const source = links.map(({ url }) => identifyCareerBoard(url.href)).find(Boolean);
+  const findBoard = entries => entries.map(({url, label}) => {
+    const board = identifyCareerBoard(url.href) || options.additionalBoard?.(url.href);
+    if (!board || label !== 'Embedded board') return board;
+    const compact = s => normalizedBrand(s).replace(/\s/g, '');
+    return compact(name).length >= 4 && compact(name) === compact(board.boardId) ? board : null;
+  }).find(Boolean);
+  const source = findBoard(links);
   if (source) return { status: 'verified', website, careers_url: source.careerUrl, detected_provider: source.provider, source };
 
   const candidates = new Map();
@@ -252,12 +330,19 @@ async function examineCompanySite(name, home, searchResult, fromDirectory, optio
   let careersPage;
   let careerContent;
   const priority = url => /(?:^|[./_-])(?:careers?|jobs?)(?:$|[./_-])/i.test(url.hostname + url.pathname) ? 0 : 1;
-  for (const url of [...candidates.values()].sort((a, b) => priority(a) - priority(b)).slice(0, 2)) {
+  const queue = [...candidates.values()].sort((a, b) => priority(a) - priority(b)).slice(0, 2);
+  const visited = new Set();
+  let bestScore = -1;
+  let pageError;
+  while (queue.length && visited.size < 3) {
+    const url = queue.shift();
+    if (visited.has(url.href)) continue;
+    visited.add(url.href);
     let page;
     let redirectBoard;
     try {
       page = url.href === site.url.href ? site : await htmlPage(url, {
-        ...options, onExternalRedirect: destination => { redirectBoard = identifyCareerBoard(destination.href); },
+        ...options, onExternalRedirect: destination => { redirectBoard = identifyCareerBoard(destination.href) || options.additionalBoard?.(destination.href); },
       });
     } catch (error) {
       if (error.code === 'INVALID_DESTINATION' && redirectBoard) {
@@ -265,16 +350,30 @@ async function examineCompanySite(name, home, searchResult, fromDirectory, optio
           detected_provider: redirectBoard.provider, source: redirectBoard };
       }
       if (['ROBOTS_DISALLOWED', 'INVALID_DESTINATION'].includes(error.code) || careerContent) continue;
-      throw error;
+      pageError ||= error;
+      continue;
     }
     if (!page) continue;
-    careersPage ||= page.url.href;
-    careerContent ||= page;
     const careerLinks = [{ url: page.url }, ...discoveryLinks(page.html, page.url)];
-    const board = careerLinks.map(({ url: link }) => identifyCareerBoard(link.href)).find(Boolean);
+    const board = findBoard(careerLinks);
     if (board) return { status: 'verified', website, careers_url: board.careerUrl, detected_provider: board.provider, source: board };
+    const score = options.scorePage?.(page, website) ?? 0;
+    if (score > bestScore) {
+      careerContent = page;
+      careersPage = page.url.href;
+      bestScore = score;
+    }
+    // One additional index, even when the first careers link was a dead end.
+    if (options.includeCareerPage && score === 0) {
+      const index = careerLinks.find(({url: next, label}) => options.allowedHosts.has(next.hostname) &&
+        !visited.has(next.href) && next.href !== page.url.href && next.href !== site.url.href &&
+        (/\/(?:jobs|vacancies|open-positions|current-openings|job-search|search-jobs|openings)\/?$/i.test(next.pathname) ||
+          /^(?:view|see|search|find|explore|browse|show)?\s*(?:all |our |current |open |available )*(?:jobs|vacancies|openings|positions|job openings)$/i.test(label || '')));
+      if (index) queue.unshift(index.url);
+    }
     unsupported ||= careerLinks.map(({ url: link }) => ({ url: link, provider: identifyCareerProvider(link.href) })).find(({ provider }) => provider);
   }
+  if (!careersPage && !unsupported && pageError) throw pageError;
   if (unsupported || careersPage) return {
     ...(options.includeCareerPage && careerContent ? { page: careerContent } : {}),
     status: 'unsupported', website, careers_url: careersPage || unsupported.url.href,
