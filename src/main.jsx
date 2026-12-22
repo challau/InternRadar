@@ -27,7 +27,7 @@ function LinkButton({ href, children, primary = false }) {
 function Role({ job }) {
   return <article className="job">
     <div className="job-heading"><strong>{job.title}</strong><span className="tag">{job.roleType === 'internship' ? 'Internship' : 'Fresher'}</span></div>
-    <p>{job.location || 'Location not provided'}{job.deadline && ' · Deadline ' + date(job.deadline)}</p>
+    <p>{job.location || 'Location not provided'}{job.workMode === 'remote' && !/remote/i.test(job.location) && ' · Remote'}{job.deadline && ' · Deadline ' + date(job.deadline)}</p>
     {job.applyUrl ? <LinkButton href={job.applyUrl} primary>Apply for this role</LinkButton> : <p>Application link unavailable</p>}
   </article>;
 }
@@ -63,7 +63,7 @@ function CompanyRow({ company }) {
       {company.lastSuccessfulAt && <p>Last job check · {new Date(company.lastSuccessfulAt).toLocaleString()}{company.lastCheckPartial && ' · Partial listing check'}</p>}
       {company.nextCheckAt && <p>Next attempt · {Date.parse(company.nextCheckAt) <= Date.now() ? 'Queued' : new Date(company.nextCheckAt).toLocaleString()}</p>}
       {company.status === 'sync_failed' && company.lastError && <p>Last attempt failed · {company.lastError}</p>}
-      {!roles.length && <p>No confirmed openings yet.</p>}
+      {!roles.length && <p>No confirmed openings in India yet.</p>}
       {roles.map(job => <Role key={job.id} job={job}/>)}
     </div>}
   </li>;
@@ -130,19 +130,20 @@ function App() {
   const online = !error && status?.monitoringEnabled && Date.now() - Date.parse(status.worker?.lastTickAt) < 30000;
   return <main className="shell">
     <header className="header">
-      <div className="brand"><span className="brand-icon"><Radar size={23}/></span><div><h1>InternRadar</h1><p>Internships and fresher roles</p></div></div>
+      <div className="brand"><span className="brand-icon"><Radar size={23}/></span><div><h1>InternRadar</h1><p>Internships and fresher roles across India</p></div></div>
       <div className="indicator"><i className={online ? 'on' : ''}/>{online ? 'Monitor running' : error ? 'Offline' : !status ? 'Connecting' : status.monitoringEnabled ? 'Waiting for monitor' : 'Monitor paused'}</div>
     </header>
     <div className="controls">
       <div className="search-box"><Search size={22}/>
         <input aria-label="Search internships and fresher roles" type="search" maxLength={160} value={input}
           onChange={e => { setInput(e.target.value); setLimit(PAGE_SIZE); }}
-          placeholder="Search by role, company or location"/>
+          placeholder="Search by role, company or Indian city"/>
       </div>
     </div>
     {coverage && checks && <details className="coverage">
       <summary>{checks.successfulLastMinute.toLocaleString()} of {status.totalCompanies.toLocaleString()} companies had a successful job check in the last minute</summary>
       <p>{checks.attemptedLastMinute.toLocaleString()} companies had a check or discovery attempt. {checks.partialLastMinute.toLocaleString()} successful checks covered partial listings.</p>
+      <p>{status.discoveredPortalsCount.toLocaleString()} companies have careers links. {status.companiesWithOpenings.toLocaleString()} companies have openings in India.</p>
       {checks.everyMinute == null
         ? <p>Measuring repeat coverage · {checks.minutes.length} of 3 minutes complete</p>
         : <p>Successful checks in the last three complete minutes · {checks.minutes.map(m => m.successful.toLocaleString()).join(' / ')}. {checks.everyMinute.toLocaleString()} companies had a successful check in all three.</p>}
@@ -152,7 +153,7 @@ function App() {
     </details>}
     <div className="list-title" aria-live="polite">
       <h2>{query ? 'Search results' : 'All companies'}</h2>
-      <span>{status ? results.length.toLocaleString() + (results.length === 1 ? ' company · ' : ' companies · ') + roleCount.toLocaleString() + (roleCount === 1 ? ' role' : ' roles') : error ? '' : 'Loading…'}</span>
+      <span>{status ? results.length.toLocaleString() + (results.length === 1 ? ' company · ' : ' companies · ') + roleCount.toLocaleString() + (roleCount === 1 ? ' role in India' : ' roles in India') : error ? '' : 'Loading…'}</span>
     </div>
     {error && <p className="error" role="alert">{error}</p>}
     <ul className="company-list">
@@ -160,7 +161,7 @@ function App() {
     </ul>
     {status && !results.length && <p className="empty">No matches. Try “internship”, “fresher” or a company name.</p>}
     {results.length > limit && <button ref={more} className="more load" onClick={() => setLimit(limit + PAGE_SIZE)}>Show more companies</button>}
-    <p className="note">Listings come from public career sources. Check the employer’s page for availability, especially when a retry is pending.</p>
+    <p className="note">Only India-based roles and remote jobs open to applicants in India are shown. Check the employer’s page for availability, especially when a retry is pending.</p>
   </main>;
 }
 

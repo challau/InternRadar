@@ -38,7 +38,7 @@ test('deadlines expire and removed postings remain in closed history', async () 
   try {
     const store = await createLocalStore({ statePath: path.join(dir, 'state.json') });
     const company = store.companies.find(c => c.name === 'Razorpay');
-    const job = { external_job_id: 'a', title: 'Software Intern', application_url: 'https://example.com/jobs/1', application_deadline: '2000-01-01T00:00:00Z' };
+    const job = { external_job_id: 'a', title: 'Software Intern', country:'India', application_url: 'https://example.com/jobs/1', application_deadline: '2000-01-01T00:00:00Z' };
     store.reconcileCompanyJobs(company.id, [job]);
     assert.equal(store.queryRoles().total, 0);
     assert.equal(store.queryRoles({ status: 'closed' }).total, 1);

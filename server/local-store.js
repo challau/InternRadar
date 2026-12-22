@@ -1,3 +1,6 @@
+import { attachCareerLeads } from './career-leads.js';
+import { identifyExtraBoard } from './extra-careers.js';
+import { indiaLocation } from './india.js';
 import { createCheckHistory } from './check-history.js';
 import { readFileSync } from 'node:fs';
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
@@ -13,7 +16,7 @@ const DAY_MS = 86_400_000;
 const HOUR_MS = 3_600_000;
 
 function identifyCareerBoard(url) {
-  return identifyStandardBoard(url) || identifyWorkdayBoard(url);
+  return identifyStandardBoard(url) || identifyWorkdayBoard(url) || identifyExtraBoard(url);
 }
 
 function slugId(name, index) {
@@ -39,7 +42,7 @@ function safeHttps(value) {
 // A recruiting platform root or social profile is not an employer site.
 function employerSite(value) {
   const url = safeHttps(value);
-  if (!url || identifyCareerProvider(url)) return null;
+  if (!url || identifyCareerProvider(url) || identifyExtraBoard(url)) return null;
   const host = new URL(url).hostname;
   return /(^|\.)(linkedin\.com|outscal\.com|bit\.ly|linktr\.ee|docs\.google\.com|facebook\.com|instagram\.com|twitter\.com|x\.com|jobvite\.com|join\.com|expertia\.ai)$/.test(host) ? null : url;
 }
@@ -185,6 +188,7 @@ export async function createLocalStore({
           existing.monitoringEnabled = savedCompany.monitoringEnabled !== false;
           existing.pollIntervalMinutes = POLL_INTERVAL_MINUTES;
           existing.status = savedCompany.status || existing.status;
+          existing.lastLeadAttempt = savedCompany.lastLeadAttempt;
           existing.lastCheckedAt = savedCompany.lastCheckedAt || null;
           existing.lastSuccessfulAt = savedCompany.lastSuccessfulAt || null;
           existing.lastCheckPartial = savedCompany.lastCheckPartial;
@@ -219,6 +223,14 @@ export async function createLocalStore({
         }
       }
     }
+    // Old global checks cannot attest to this installation's India-specific pass.
+    if (saved.locationScope !== 'India') {
+      for (const company of companies) {
+        company.lastSuccessfulAt = null;
+        company.lastCheckPartial = undefined;
+        if (company.status === 'monitored') company.status = 'pending_sync';
+      }
+    }
     if (Array.isArray(saved.jobs)) {
       for (const job of saved.jobs) {
         if (!job?.id || !job?.companyId || !companiesById.has(job.companyId)) continue;
@@ -231,8 +243,9 @@ export async function createLocalStore({
           experience_min_years: job.experienceMinYears,
           experience_max_years: job.experienceMaxYears,
         });
-        if (!roleType) continue;
-        jobsById.set(job.id, { ...job, roleType });
+        const location = indiaLocation(job);
+        if (!roleType || !location) continue;
+        jobsById.set(job.id, { ...job, roleType, location, country: 'India' });
       }
     }
   } catch (error) {
@@ -240,6 +253,7 @@ export async function createLocalStore({
     if (error.code !== 'ENOENT') throw error;
   }
 
+  attachCareerLeads(companies, dataDir);
   // Every enabled company gets a real due time, including the first pass.
   const startup = new Date().toISOString();
   for (const c of companies) {
@@ -309,7 +323,8 @@ export async function createLocalStore({
     await mkdir(path.dirname(statePath), { recursive: true });
     const tmpPath = `${statePath}.${process.pid}.tmp`;
     const payload = JSON.stringify({
-      version: 2,
+      version: 3,
+      locationScope: "India",
       monitoringEnabled,
       updatedAt: new Date().toISOString(),
       companies: companies.map((c) => ({
@@ -327,6 +342,7 @@ export async function createLocalStore({
         monitoringEnabled: c.monitoringEnabled,
         status: c.status,
         lastCheckedAt: c.lastCheckedAt,
+        lastLeadAttempt: c.lastLeadAttempt,
         lastSuccessfulAt: c.lastSuccessfulAt,
         lastCheckPartial: c.lastCheckPartial,
         nextCheckAt: c.nextCheckAt,
@@ -369,7 +385,8 @@ export async function createLocalStore({
       name: company.name,
       country: company.country,
       website: company.website,
-      careersUrl: company.careersUrl,
+      careersUrl: company.officialPage || company.careersUrl,
+      evidenceUrl: company.evidenceUrl || null,
       provider: company.provider,
       indiaWatchlist: company.indiaWatchlist,
       category: company.category,
@@ -435,7 +452,7 @@ export async function createLocalStore({
           nextBoardSyncAt = company.nextCheckAt;
         }
       }
-      if (company.careersUrl) discoveredPortalsCount++;
+      if (company.careersUrl || company.officialPage) discoveredPortalsCount++;
       if (company.lastCheckedAt && Date.parse(company.lastCheckedAt) >= hourAgo) {
         checkedLastHourCount++;
       }
@@ -453,6 +470,7 @@ export async function createLocalStore({
     return {
       monitoringEnabled,
       intervalMinutes: POLL_INTERVAL_MINUTES,
+      locationScope: 'India',
       totalCompanies: companies.length,
       monitoredBoardsCount,
       structuredCount,
@@ -517,9 +535,7 @@ export async function createLocalStore({
     for (const job of jobsById.values()) {
       if (requestedStatus === 'closed' ? !['closed', 'expired'].includes(job.status) : job.status !== 'active') continue;
       if (companyId && job.companyId !== companyId) continue;
-      if (cleanCountry === 'india') {
-        if (!/\b(?:india|bengaluru|bangalore|gurugram|gurgaon|noida|mumbai|pune|hyderabad|chennai|kolkata|new delhi|ahmedabad|kochi|coimbatore|navi mumbai)\b/i.test([job.country, job.location].join(' ')) && job.country !== 'IN') continue;
-      } else if (cleanCountry && ![job.country, job.location].some(value => String(value || '').toLowerCase().includes(cleanCountry))) continue;
+      if (cleanCountry && !['india','in','ind'].includes(cleanCountry)) continue;
       if (cleanMode !== 'all' && job.workMode !== cleanMode) continue;
 
       const score = scoreRoleMatch(group === 'company' ? { ...job, description: '' } : job, cleanQuery);
@@ -611,7 +627,7 @@ export async function createLocalStore({
     for (const c of companies) {
       if (filter === 'with_openings' && c.activeRoleCount <= 0) continue;
       if (filter === 'monitored' && (c.status !== 'monitored' || !c.lastSuccessfulAt || Date.parse(c.lastSuccessfulAt) < Date.now() - POLL_MS)) continue;
-      if (filter === 'india' && !c.indiaWatchlist && (c.country || '').toLowerCase() !== 'india') continue;
+      if (filter === 'india' && !c.activeRoleCount) continue;
       if (needle) {
         const hay = `${c.name} ${c.country || ''} ${c.category || ''}`.toLowerCase();
         if (!hay.includes(needle)) continue;
@@ -771,6 +787,8 @@ export async function createLocalStore({
     for (const rec of rawRecords) {
       const roleType = classifyEarlyCareerRole(rec);
       if (!roleType) continue;
+      const location = indiaLocation(rec);
+      if (!location) continue;
       if (rec.status && rec.status !== 'active') continue;
 
       const externalId = String(rec.external_job_id);
@@ -796,8 +814,8 @@ export async function createLocalStore({
         experienceText: rec.experience_text,
         category: rec.job_category,
         workMode: rec.work_mode || 'unknown',
-        location: rec.location_text || [rec.city, rec.state, rec.country].filter(Boolean).join(', ') || 'Not specified',
-        country: rec.country || null,
+        location,
+        country: 'India',
         salaryText: rec.salary_text || null,
         graduationYear: rec.graduation_year || null,
         postedAt: rec.posted_at || null,
@@ -953,19 +971,26 @@ export async function createLocalStore({
       if (Boolean((c.provider && c.boardId) || c.structuredCareers) !== feeds) continue;
       if (!c.nextCheckAt || Date.parse(c.nextCheckAt) <= nowMs) due.push(c);
     }
-    due.sort((a, b) => (a.nextCheckAt || '').localeCompare(b.nextCheckAt || '') ||
-      Number(b.indiaWatchlist) - Number(a.indiaWatchlist));
+    // Promote current India employers within the due queue. The bounded
+    // offset lets older work catch up, and never advances a future retry.
+    const priority = new Map(due.map(c => [
+      c.id, (Date.parse(c.nextCheckAt) || 0) - (c.activeRoleCount ? 2 * POLL_MS : c.indiaWatchlist ? POLL_MS : 0),
+    ]));
+    due.sort((a, b) => priority.get(a.id) - priority.get(b.id));
     if (!feeds && due.length > limit) {
       // Alternate confirmed careers pages with leads needing discovery. Neither
       // group has to wait for the other to finish a full directory pass.
-      const pages = [], leads = [];
+      const pages = [], leads = [], candidates = [];
       for (const c of due) {
-        (c.status === 'careers_portal' && c.pageHash ? pages : leads).push(c);
-        if (pages.length >= limit && leads.length >= limit) break;
+        if (c.officialPage || c.boardLead || c.pageLead) candidates.push(c);
+        else if (c.status === 'careers_portal' && c.pageHash) pages.push(c);
+        else leads.push(c);
+        if (pages.length >= limit && leads.length >= limit && candidates.length >= limit) break;
       }
       const selected = [];
       for (let i = 0; selected.length < limit && i < due.length; i++) {
-        if (leads[i]) selected.push(leads[i]);
+        if (candidates[i]) selected.push(candidates[i]);
+        if (leads[i] && selected.length < limit) selected.push(leads[i]);
         if (pages[i] && selected.length < limit) selected.push(pages[i]);
       }
       return selected;

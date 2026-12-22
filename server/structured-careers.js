@@ -1,3 +1,4 @@
+import { indiaLocation } from './india.js';
 import { discoveryLinks, noDiscovery } from './company-discovery.js';
 import { createHash } from 'node:crypto';
 import { classifyEarlyCareerRole } from '../shared/early-career.js';
@@ -46,6 +47,22 @@ function date(value) {
   return Number.isFinite(time) ? new Date(time).toISOString() : null;
 }
 
+function postingLocation(job) {
+  const remote = job.jobLocationType === 'TELECOMMUTE';
+  // For remote jobs the employer can specify eligible countries separately
+  // from the address of the hiring office.
+  const requirements = [job.applicantLocationRequirements].flat().filter(Boolean);
+  const places = remote && requirements.length ? requirements : [job.jobLocation].flat().filter(Boolean);
+  const labels = places.map(place => {
+    if (typeof place === 'string') return plain(place);
+    const address = place.address || place;
+    const country = typeof address.addressCountry === 'string' ? address.addressCountry : address.addressCountry?.name;
+    return [address.addressLocality, address.addressRegion, country].filter(Boolean).join(', ') || plain(place.name);
+  }).filter(Boolean).map(label => label.replace(/^(?:IN|IND)$/, 'India'));
+  const text = labels.join(' / ');
+  return text || (remote ? 'Remote' : null);
+}
+
 export function normalizeStructuredJobs(html, pageUrl, website, now = Date.now()) {
   return normalizeStructuredPostings(structuredJobPostings(html), pageUrl, website, now);
 }
@@ -69,15 +86,12 @@ export function normalizeStructuredPostings(postings, pageUrl, website, now = Da
     const employment = String([job.employmentType].flat().join(' ')).toLowerCase();
     const type = classifyEarlyCareerRole({ title, description, job_type: /intern/.test(employment) ? 'internship' : null });
     if (!type) continue;
-    const location = [job.jobLocation].flat().filter(Boolean).map(place => {
-      const address = place.address || {};
-      return [address.addressLocality, address.addressRegion, typeof address.addressCountry === 'string' ? address.addressCountry : address.addressCountry?.name].filter(Boolean).join(', ');
-    }).filter(Boolean).join(' / ');
+    const location = postingLocation(job);
     seen.add(url);
     records.push({
       external_job_id: createHash('sha256').update(url).digest('hex').slice(0, 24),
       title, description, application_url: url, application_deadline: deadline,
-      posted_at: date(job.datePosted), location_text: location || (job.jobLocationType === 'TELECOMMUTE' ? 'Remote' : null),
+      posted_at: date(job.datePosted), location_text: location,
       work_mode: job.jobLocationType === 'TELECOMMUTE' ? 'remote' : 'unknown',
       job_type: type, employment_type: type, status: 'active',
     });
@@ -151,7 +165,9 @@ export function inspectCareerPage({ html, url }, website) {
     records.push({
       external_job_id: createHash('sha256').update(href).digest('hex').slice(0, 24),
       title, application_url: href, job_type: role, status: 'active',
-      location_text: /\bIndia\b/i.test(title) ? 'India' : null,
+      location_text: title.split(/\s+(?:[·|–—-]|at|in)\s+|[()]|\s*,\s*/i).slice(1)
+        .map(part => part.replace(/[›»→]+$/, '').trim())
+        .find(part => indiaLocation({location:part})) || (/\bIndia\b/i.test(title) ? 'India' : null),
     });
   }
   // Checking a real index can legitimately yield zero matching openings.

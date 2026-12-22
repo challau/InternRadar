@@ -1,3 +1,4 @@
+import { indiaLocation } from './india.js';
 import { SaxesParser } from 'saxes';
 import { classifyEarlyCareerRole } from '../shared/early-career.js';
 import { noDiscovery } from './company-discovery.js';
@@ -117,6 +118,18 @@ export async function readWorkday(company, options = {}) {
   if (index.destination !== sitemap) throw new Error('Unexpected Workday sitemap redirect.');
   const jobs = sitemapJobs(index.body, board);
   const candidates = jobs.filter(possibleEarlyCareer);
+  if (options.indiaOnly) {
+    // Workday puts the primary location before the job slug. Prioritize India
+    // while retaining multi-location and remote candidates for verification.
+    const score = job => {
+      const location = job.url.pathname.split('/job/').at(-1).split('/').slice(0, -1).join(' ').replace(/[-_]+/g, ' ');
+      if (indiaLocation({location}) || /\b(?:IN|IND)\b/.test(location)) return 2;
+      return /remote|multiple|locations/i.test(location) ? 1 : 0;
+    };
+    const relevant = candidates.filter(job => score(job) > 0);
+    if (relevant.length) candidates.splice(0, candidates.length, ...relevant.sort((a, b) => score(b) - score(a)));
+    else if (candidates.length) candidates.splice(1);
+  }
   // Verify one actual posting even when no likely early-career slug appears.
   if (!candidates.length) candidates.push(jobs[0]);
   const count = Math.min(DETAIL_LIMIT, candidates.length);

@@ -88,7 +88,7 @@ test('readable page changes are separate from job checks and never create synthe
   await checkCompanyWebsite(store, company, {fetchPage});
   assert.equal(store.getStatus().coverage.pageOnly, 1);
   assert.equal(store.getStatus().verifiedCount, 0);
-  body = '<a href="/jobs/123">Engineering Intern</a><a href="/jobs/12">Senior Engineer</a><a href="https://unrelated.com/jobs/1">Marketing Intern</a>';
+  body = '<a href="/jobs/123">Engineering Intern India</a><a href="/jobs/12">Senior Engineer</a><a href="https://unrelated.com/jobs/1">Marketing Intern</a>';
   await checkCompanyWebsite(store, company, {fetchPage});
   assert.ok(company.pageChangedAt);
   assert.equal(store.queryRoles().total, 1);
@@ -110,7 +110,7 @@ test('failed feed retries preserve jobs without reporting a successful check', a
   await syncCompanyBoard(store, c, { now, fetcher: async () => new Response(null, {status:429,headers:{'retry-after':'7200'}}) });
   assert.equal(store.getStatus().coverage.failed, 1);
   assert.equal(store.getStatus().verifiedCount, 0);
-  assert.equal(store.queryRoles().total, 2);
+  assert.equal(store.queryRoles().total, 1);
   assert.equal(store.queryRoles({country:'India',group:'company'}).roleTotal, 1);
   assert.equal(store.dueBoardCompanies(Date.parse(now)+7199999).length, 0);
 });
@@ -146,7 +146,7 @@ test('one-year minimum and old failed checks cannot inflate the open fresher cou
   const company = store.companies[1];
   store.reconcileCompanyJobs(company.id, [
     { external_job_id: 'junior', title: 'Junior Engineer', experience_min_years: 1, experience_max_years: 3 },
-    { external_job_id: 'grad', title: 'New Grad Engineer' },
+    { external_job_id: 'grad', title: 'New Grad Engineer', country:'IN' },
   ]);
   assert.equal(store.queryRoles().total, 1);
   store.recordCompanyCheckFailure(company.id, 'Temporary failure');
@@ -205,8 +205,8 @@ test('full directory includes empty employers and compact active early-career ro
   const { store } = await fixture(t);
   const c = store.companies[1];
   store.reconcileCompanyJobs(c.id, [
-    {external_job_id:'a',title:'Data Intern',description:'Long description'},
-    {external_job_id:'b',title:'Graduate Engineer'},
+    {external_job_id:'a',title:'Data Intern',country:'India',description:'Long description'},
+    {external_job_id:'b',title:'Graduate Engineer',location_text:'Chandigarh'},
     {external_job_id:'c',title:'Senior Engineer'},
   ], new Date().toISOString());
   const list = () => store.queryCompanies({limit:'all',includeRoles:'yes'}).items;

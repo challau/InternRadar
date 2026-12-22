@@ -1,6 +1,9 @@
+import { verifyBoardLead } from './career-leads.js';
+import { indiaLocation } from './india.js';
+import { identifyExtraBoard, isExtraProvider, readExtraBoard } from './extra-careers.js';
 import { readWorkday, identifyWorkdayBoard } from './workday.js';
-import { collectLocalListings, officialApplicationURL } from './ats-connectors.js';
-import { discoverOfficialSource, localWebsiteCandidates } from './company-discovery.js';
+import { identifyCareerBoard, collectLocalListings, officialApplicationURL } from './ats-connectors.js';
+import { discoverOfficialSource, localWebsiteCandidates, inspectOfficialPage } from './company-discovery.js';
 import { recordsFromListings } from './verified-monitor.js';
 import { readStructuredCareers, inspectCareerPage } from './structured-careers.js';
 
@@ -15,7 +18,7 @@ function buildSourceDescriptor(company) {
 
 function normalizeRecordsSafely(source, rawListings, now) {
   try {
-    return recordsFromListings(source, rawListings, now);
+    return recordsFromListings(source, rawListings, now, indiaLocation);
   } catch (error) {
     if (!/Career feed returned a listing without/.test(error.message)) throw error;
     const valid = rawListings.filter((item) => {
@@ -28,7 +31,7 @@ function normalizeRecordsSafely(source, rawListings, now) {
       throw error;
     }
     // An incomplete snapshot must never remove existing openings.
-    const records = recordsFromListings(source, valid, now);
+    const records = recordsFromListings(source, valid, now, indiaLocation);
     return Object.assign(records, { partial: true });
   }
 }
@@ -38,13 +41,15 @@ export async function syncCompanyBoard(store, company, options = {}) {
   const completed = () => options.now || new Date().toISOString();
   const source = buildSourceDescriptor(company);
   try {
-    if (company.provider === 'workday') {
-      const records = await readWorkday(company, options);
+    if (company.provider === 'workday' || isExtraProvider(company.provider)) {
+      const read = company.provider === 'workday' ? readWorkday : readExtraBoard;
+      const records = await read(company, { ...options, indiaOnly: true });
       return store.reconcileCompanyJobs(company.id, records, completed(), { complete: false, startedAt });
     }
     const records = await collectLocalListings(source, {
       fetcher: options.fetcher,
       now: options.now,
+      indiaOnly: true,
       requestTimeoutMs: options.requestTimeoutMs || 30_000,
       signal: options.signal ? AbortSignal.any([options.signal, AbortSignal.timeout(90_000)]) : AbortSignal.timeout(90_000),
     }, raw => normalizeRecordsSafely(source, raw, completed()));
@@ -68,18 +73,31 @@ export async function checkCompanyWebsite(store, company, options = {}) {
         return { status: 'structured' };
       }
     }
-    const result = await discoverOfficialSource(company.name, company, {
+    const discoveryOptions = {
+      pageLead: company.pageLead,
       fetchPage: options.fetchPage,
       includeCareerPage: true,
-      additionalBoard: identifyWorkdayBoard,
+      additionalBoard: url => identifyWorkdayBoard(url) || identifyExtraBoard(url),
       scorePage(page, website) {
         page.inspection = inspectCareerPage(page, website);
         const { records } = page.inspection;
-        return records === null ? 0 : records.length + 1;
+        return records === null ? 0 : records.filter(indiaLocation).length + 1;
       },
       search: options.search || (async name => localWebsiteCandidates(name, company)),
       signal: options.signal ? AbortSignal.any([options.signal, AbortSignal.timeout(20_000)]) : AbortSignal.timeout(20_000),
-    });
+    };
+    let result;
+    if (company.officialPage && !company.provider) {
+      result = await inspectOfficialPage(company, discoveryOptions);
+    }
+    if (!result && !company.provider && company.boardLead &&
+        (!company.lastLeadAttempt || startedAt - Date.parse(company.lastLeadAttempt) >= 6 * 3600000)) {
+      company.lastLeadAttempt = completed();
+      const board = identifyCareerBoard(company.boardLead) || discoveryOptions.additionalBoard(company.boardLead);
+      // Failed directory leads must not prevent discovery on the corporate site.
+      result = await verifyBoardLead(company, board, discoveryOptions).catch(() => null);
+    }
+    result ||= await discoverOfficialSource(company.name, company, discoveryOptions);
     if (options.signal?.aborted) return { cancelled: true };
     const now = completed();
     if (company.provider && (!result.source || (result.source.provider === company.provider &&

@@ -101,15 +101,21 @@ function countriesInLocation(location) {
   return explicit.length ? explicit : countriesFor(location);
 }
 
-function locationFrom(locations) {
-  const results = (locations || []).slice(0, 35).map((location) => {
+function locationFrom(locations, selectLocation) {
+  const results = (locations || []).slice(0, selectLocation ? undefined : 35).map((location) => {
     const city = textValue(location?.city, 150);
     const state = textValue(location?.state, 150);
     const country = normalizeCountry(location?.country);
     const text = textValue(typeof location === 'string' ? location : location?.text, 400) ||
       [city, state, country].filter(Boolean).join(', ') || null;
+    // Keep the country paired with its own office until the location filter
+    // has run. A US primary office must not hide an Indian secondary office.
+    if (selectLocation) {
+      const selected = selectLocation({text, city, state, country:country || location?.country});
+      return selected && {text:selected, city, state, countries:country ? [country] : countriesInLocation(selected)};
+    }
     return {text, city, state, countries:country ? [country] : countriesInLocation(text)};
-  });
+  }).filter(Boolean);
   const countries = [...new Set(results.flatMap((result) => result.countries))];
   const primary = results.find((result) => result.text);
   return {
@@ -226,7 +232,7 @@ function salaryFrom(value) {
   return textValue(value, 1000);
 }
 
-export function recordsFromListings(source, listings, now) {
+export function recordsFromListings(source, listings, now, selectLocation) {
   const seenIds = new Set();
   const seenURLs = new Set();
   const records = [];
@@ -247,7 +253,8 @@ export function recordsFromListings(source, listings, now) {
     seenURLs.add(applicationKey);
 
     const description = textValue(listing.description, 40_000);
-    const location = locationFrom(listing.locations);
+    const location = locationFrom(listing.locations, selectLocation);
+    if (selectLocation && !location.location_text) continue;
     const employment = employmentFor(listing.employment, title);
     const experience = experienceFrom(description || '');
     const level = experienceLevel(listing.level, title, employment, experience.experience_min_years);

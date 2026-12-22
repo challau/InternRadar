@@ -328,7 +328,7 @@ async function readSmartRecruiters(source, read, _useMock, local) {
   let expected;
   for (let page = 0; page < MAX_PAGES; page++) {
     const offset = listings.length;
-    const result = await read(`${base}?limit=${PAGE_SIZE}&offset=${offset}`);
+    const result = await read(`${base}?limit=${PAGE_SIZE}&offset=${offset}${local?.indiaOnly ? '&country=in' : ''}`);
     const batch = completeList(result?.content, null, 'SmartRecruiters');
     expected ??= result.totalFound;
     if (!Number.isSafeInteger(expected) || expected !== result.totalFound ||
@@ -630,7 +630,7 @@ const snapshots = new WeakMap();
 const MAX_CACHE_BYTES = 32 * 1024 * 1024;
 
 export async function collectLocalListings(source, options, normalize) {
-  const local = {};
+  const local = { indiaOnly: options.indiaOnly };
   if (!['greenhouse', 'ashby'].includes(source.provider)) {
     const records = normalize(await collectPublicListings(source, options, local));
     if (local.partial) records.partial = true;
@@ -639,7 +639,7 @@ export async function collectLocalListings(source, options, normalize) {
   const request = options.fetcher || fetch;
   if (!snapshots.has(request)) snapshots.set(request, {entries:new Map(), bytes:0});
   const cache = snapshots.get(request);
-  const key = JSON.stringify([source.provider, source.board_id, source.career_url, source.company_website]);
+  const key = JSON.stringify([source.provider, source.board_id, source.career_url, source.company_website, options.indiaOnly]);
   const previous = cache.entries.get(key);
   local.validator = {previous};
   let listings;

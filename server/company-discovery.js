@@ -12,9 +12,11 @@ const nonEmployerDomains = ['wikipedia.org', 'linkedin.com', 'indeed.com', 'glas
   'ziprecruiter.com', 'naukri.com', 'jobstreet.com', 'wellfound.com', 'monster.com'];
 const careerPath = /(?:^|[/._-])(?:careers?|jobs?|jobsearch|vacancies|open-positions|open-roles|recruitment|employment|work-with-us|join-us|join-our-team|karriere|karriera|carriere|emploi|empleos|trabaja-con-nosotros|vagas|vacatures|stellenangebote|recruit|saiyo)(?:$|[/._-])/i;
 const careerNavigation = /\b(?:careers?|jobs?|open (?:positions?|roles?)|job openings?|view vacancies|we.re hiring|karriere|offres d.emploi|join (?:us|our team)|work (?:with|for) us)\b/i;
-const jobIndexPath = /\/(?:jobs|vacancies|vacancy-search-results|(?:all|open|current)-(?:jobs|roles|positions|careers)|(?:current-|job-)?openings|job-?search|search-jobs|job-listings?)(?:\.(?:aspx|html?))?\/?$/i;
+const jobIndexPath = /\/(?:jobs(?:\/(?:results|search))?|vacancies|vacancy-search-results|(?:all|open|current)-(?:jobs|roles|positions|careers)|(?:current-|job-)?openings|job-?search|search-jobs|job-listings?)(?:\.(?:aspx|html?))?\/?$/i;
 const jobIndexLabel = /^(?:(?:view|see|search|find|explore|browse|show|discover|check out) (?:for )?)?(?:(?:all|our|current|open|available|latest) ){0,3}(?:jobs|vacancies|openings|positions|roles|job openings|job listings)(?:\s*\(\d+\))?[\s→›»!>]*$/i;
 const familiarSiteAliases = ['', 'www.', 'careers.', 'career.', 'jobs.', 'job.', 'work.', 'recruiting.', 'join.'];
+const missedCareerPaths = new Map();
+const careerPathDelay = 6 * 60 * 60_000;
 
 function discoveryError(message, status) {
   return httpError(status, message);
@@ -224,6 +226,48 @@ function careerRelated(url, label = '') {
   return careerNavigation.test(label) || careerPath.test(url.pathname) || /^(?:careers?|jobs?|recruiting)\./i.test(url.hostname) || url.hostname.endsWith('.jobs');
 }
 
+// Prefer an employer's explicit India destination. A navigation preference
+// does not establish a job's location, which must come from the listing.
+function indiaDestination({ url, label = '' }) {
+  return /\bindia\b/i.test(label) || /\/(?:india|en-in|in)(?:\/|$)/i.test(url.pathname) ||
+    /[?&](?:location|country|countrycode)=(?:india|in|ind)(?:&|$)/i.test(url.search);
+}
+
+// Read static navigation values without running scripts. Restrict these hints
+// to first-party, query-free paths and require an actual careers page below.
+function navigationHint(site, allowedHosts) {
+  const data = site.html.replace(/<!--[\s\S]*?-->/g, '').replace(/\\(?:u002[fF]|\/)/g, '/').replace(/\\["]/g, '"');
+  const routes = /(?:["'](?:href|url|path|to|link)["']\s*:|\b(?:data-(?:href|url)|routerlink|location\.href)\s*=)\s*["']((?:https:\/\/|\/)[^"'<>\s\\?#]{1,320})["']/gi;
+  for (const [, value] of data.matchAll(routes)) {
+    if (!/\/(?:careers?|jobs|join-us|join-our-team|work-with-us|open-positions|open-roles|vacancies)(?:\.(?:aspx|html?))?\/?$/i.test(value)) continue;
+    try {
+      const url = parsePublicUrl(new URL(value, site.url));
+      if (allowedHosts.has(url.hostname) && url.href !== site.url.href && !url.search) return url;
+    } catch { /* Ignore malformed navigation entries. */ }
+  }
+  return null;
+}
+
+// An explicit careers link to an employer's hosted tenant is useful even
+// when there is no connector. Do not fetch it or mark a job check successful.
+function hostedPortal(links, name) {
+  const brand = employerName(name).brand.replace(/ /g, '');
+  if (brand.length < 3) return;
+  for (const { url, label } of links) {
+    if (!careerNavigation.test(label) && !jobIndexLabel.test(label)) continue;
+    const tenant = url.hostname.match(/^([a-z\d-]+)\.(?:bamboohr\.com|applytojob\.com|breezy\.hr|jobs\.personio\.(?:de|com)|freshteam\.com|teamtailor\.com|zohorecruit\.(?:com|in)|darwinbox\.(?:com|in)|keka\.com)$/i)?.[1]
+      || (/^(?:careers\.kula\.ai|jobs\.jobvite\.com|careers\.recruitee\.com)$/.test(url.hostname) && url.pathname.split('/')[1]);
+    if (tenant && tenant.toLowerCase().replace(/-/g, '') === brand) return {url, provider: 'custom'};
+  }
+}
+
+function isCareerDestination(page, site) {
+  if (page.url.href === site.url.href || page.html === site.html || !careerRelated(page.url)) return false;
+  const heading = [...page.html.matchAll(/<(title|h1|h2)\b[^>]{0,500}>([\s\S]{1,500}?)<\/\1\s*>/gi)]
+    .slice(0, 12).map(match => textContent(match[2])).join(' ');
+  return careerNavigation.test(heading) && !/\b(?:404|not found|unavailable|access denied|error|career advice)\b/i.test(heading);
+}
+
 export function noDiscovery(response, html) {
   const blocked = (directive) => /(?:^|[\s,:;])(?:noindex|none)(?=$|[\s,;])/i.test(directive);
   if (blocked(response.headers.get('x-robots-tag') || '')) return true;
@@ -354,12 +398,28 @@ export async function discoverOfficialSource(name, company, options = {}) {
   return { status: 'needs_review', message: 'The company’s official website could not be confirmed. An administrator can review and add an authorized career source.' };
 }
 
+export async function inspectOfficialPage(company, options) {
+  const url = parsePublicUrl(company.officialPage);
+  const board = identifyCareerBoard(url.href) || options.additionalBoard?.(url.href);
+  if (board) return { status: 'verified', careers_url: board.careerUrl, source: board };
+  const allowedHosts = new Set([url.hostname, ...familiarSiteAliases.map(prefix => prefix + companyRoot(url.hostname))]);
+  const page = await htmlPage(url, { ...options, allowedHosts });
+  if (!page) return null;
+  const links = discoveryLinks(page.html, page.url);
+  const source = links.filter(({label}) => label !== 'Embedded board')
+    .map(({url}) => identifyCareerBoard(url.href) || options.additionalBoard?.(url.href)).find(Boolean);
+  if (source) return { status: 'verified', careers_url: source.careerUrl, source };
+  options.scorePage(page, page.url.origin);
+  return { status: 'unsupported', careers_url: page.url.href, page };
+}
+
 async function examineCompanySite(name, home, searchResult, fromDirectory, options) {
   const site = await htmlPage(home, options);
   if (!site) return null;
   if (!provesCompanyIdentity(name, site.url, site.html, fromDirectory)) return { status: 'unconfirmed' };
   const website = site.url.origin;
   const links = discoveryLinks(site.html, site.url);
+  if (options.includeCareerPage) links.sort((a, b) => Number(indiaDestination(b)) - Number(indiaDestination(a)));
   const findBoard = entries => entries.map(({url, label}) => {
     const board = identifyCareerBoard(url.href) || options.additionalBoard?.(url.href);
     if (!board || label !== 'Embedded board') return board;
@@ -376,9 +436,30 @@ async function examineCompanySite(name, home, searchResult, fromDirectory, optio
     if (options.allowedHosts.has(url.hostname) && careerRelated(url, label)) candidates.set(url.href, url);
   }
   let unsupported = links.map(({ url }) => ({ url, provider: identifyCareerProvider(url.href) })).find(({ provider }) => provider);
+  let hint;
+  if (options.includeCareerPage) {
+    if (options.pageLead) {
+      const lead = parsePublicUrl(options.pageLead);
+      if (options.allowedHosts.has(lead.hostname) && !candidates.has(lead.href)) {
+        hint = lead;
+        candidates.set(lead.href, lead);
+      }
+    }
+    unsupported ||= hostedPortal(links, name);
+    if (!candidates.size && !unsupported) {
+      hint = navigationHint(site, options.allowedHosts);
+      if (!hint && (missedCareerPaths.get(website) || 0) <= Date.now()) {
+        hint = new URL('/careers', website);
+        missedCareerPaths.delete(website);
+        missedCareerPaths.set(website, Date.now() + careerPathDelay);
+        if (missedCareerPaths.size > 15_000) missedCareerPaths.delete(missedCareerPaths.keys().next().value);
+      }
+      if (hint) candidates.set(hint.href, hint);
+    }
+  }
   let careersPage;
   let careerContent;
-  const priority = url => jobIndexPath.test(url.pathname) ? 0 :
+  const priority = url => options.includeCareerPage && indiaDestination({url}) ? -1 : jobIndexPath.test(url.pathname) ? 0 :
     /(?:^|[./_-])(?:careers?|jobs?)(?:$|[./_-])/i.test(url.hostname + url.pathname) ? 1 : 2;
   const queue = [...candidates.values()].sort((a, b) => priority(a) - priority(b)).slice(0, 2);
   const visited = new Set();
@@ -395,7 +476,8 @@ async function examineCompanySite(name, home, searchResult, fromDirectory, optio
         ...options, onExternalRedirect: destination => { redirectBoard = identifyCareerBoard(destination.href) || options.additionalBoard?.(destination.href); },
       });
     } catch (error) {
-      if (error.code === 'INVALID_DESTINATION' && redirectBoard) {
+      if (error.code === 'INVALID_DESTINATION' && redirectBoard && (url !== hint ||
+          normalizedBrand(name).replace(/ /g, '') === normalizedBrand(redirectBoard.boardId).replace(/ /g, ''))) {
         return { status: 'verified', website, careers_url: redirectBoard.careerUrl,
           detected_provider: redirectBoard.provider, source: redirectBoard };
       }
@@ -404,8 +486,10 @@ async function examineCompanySite(name, home, searchResult, fromDirectory, optio
       pageError ||= error;
       continue;
     }
-    if (!page) continue;
+    if (!page || (url === hint && !isCareerDestination(page, site))) continue;
+    if (url === hint) missedCareerPaths.delete(website);
     const careerLinks = [{ url: page.url }, ...discoveryLinks(page.html, page.url)];
+    if (options.includeCareerPage) careerLinks.sort((a, b) => Number(indiaDestination(b)) - Number(indiaDestination(a)));
     const board = findBoard(careerLinks);
     if (board) return { status: 'verified', website, careers_url: board.careerUrl, detected_provider: board.provider, source: board };
     const score = (page === options.prior?.page ? options.prior.score : options.scorePage?.(page, website)) ?? 0;
@@ -419,7 +503,7 @@ async function examineCompanySite(name, home, searchResult, fromDirectory, optio
       const possibleIndexes = careerLinks.filter(({url: next, label}) => options.allowedHosts.has(next.hostname) &&
         !visited.has(next.href) && next.href !== page.url.href && next.href !== site.url.href &&
         (jobIndexPath.test(next.pathname) || jobIndexLabel.test(label || '')));
-      const index = possibleIndexes.find(({url}) => !url.search) || possibleIndexes[0];
+      const index = possibleIndexes.find(indiaDestination) || possibleIndexes.find(({url}) => !url.search) || possibleIndexes[0];
       if (index) queue.unshift(index.url);
     }
     unsupported ||= careerLinks.map(({ url: link }) => ({ url: link, provider: identifyCareerProvider(link.href) })).find(({ provider }) => provider);

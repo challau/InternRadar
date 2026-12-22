@@ -319,9 +319,78 @@ test('a verified employer can link to an unfiltered job index behind a second na
   const result = await checkPortal(company, async url => {
     requests.push(url);
     if (url === careerHome) return html('<title>Nightfall Labs</title><a href="/careers">Careers</a>');
-    if (url.endsWith('/careers')) return html('<a href="/search?location=IN">See openings (1)</a><a href="/search">See All Open Roles</a>');
+    if (url.endsWith('/careers')) return html('<a href="/search?location=GB">See openings (1)</a><a href="/search">See All Open Roles</a>');
     return html('<a href="https://jobs.lever.co/nightfall">Jobs</a>');
   });
   assert.deepEqual(requests, [careerHome, careerHome + 'careers', careerHome + 'search']);
   assert.equal(result.source.boardId, 'nightfall');
+});
+
+test('a missing home link allows a validated careers path and a linked jobs page', async () => {
+  const seen = [];
+  const result = await checkPortal(company, async url => {
+    seen.push(url);
+    if (url === careerHome) return html('<title>Nightfall Labs</title>');
+    if (url.endsWith('/careers')) return html('<title>Nightfall Labs | Careers</title><a href="/jobs/results">Jobs</a>');
+    return html('<a href="/jobs/904">Software Engineering Intern India</a>');
+  });
+  assert.deepEqual(seen, [careerHome, careerHome + 'careers', careerHome + 'jobs/results']);
+  assert.equal(result.page.inspection.records[0].location_text, 'India');
+});
+
+test('no guesses before identity checks and no repeated requests for a soft 404', async () => {
+  const seen = [];
+  const portal = { ...company, website: 'https://nightfalllabs.in/' };
+  const invalid = await checkPortal(portal, async url => {
+    seen.push(url);
+    return html('<title>Unrelated business</title>');
+  });
+  assert.equal(invalid.status, 'needs_review');
+  for (let i = 0; i < 2; i++) {
+    const result = await checkPortal(portal, async url => {
+      seen.push(url);
+      return url.endsWith('/careers') ? html('<title>Careers | Not Found</title><a href="https://jobs.lever.co/unrelated">Jobs</a>') :
+        html('<title>Nightfall Labs</title>');
+    });
+    assert.equal(result.status, 'needs_review');
+    assert.equal(result.page, undefined);
+  }
+  assert.deepEqual(seen, [portal.website, portal.website, portal.website + 'careers', portal.website]);
+});
+
+test('first-party serialized navigation can reveal a careers page without fetching scripts or external routes', async () => {
+  const seen = [];
+  const result = await checkPortal(company, async url => {
+    seen.push(url);
+    if (url === careerHome) return html(`<title>Nightfall Labs</title><script>
+      {"links":[{"href":"https://unrelated.com/jobs"},{"url":"/en-in/careers"}]}
+      </script>`);
+    return html('<title>Careers - Nightfall Labs</title><a href="https://jobs.lever.co/nightfall">Careers</a>');
+  });
+  assert.deepEqual(seen, [careerHome, careerHome + 'en-in/careers']);
+  assert.equal(result.source.boardId, 'nightfall');
+});
+
+test('explicit India index takes precedence without assigning a country to individual roles', async () => {
+  const result = await checkPortal(company, async url => {
+    if (url === careerHome) return html('<title>Nightfall Labs</title><a href="/careers">Careers</a>');
+    if (url.endsWith('/careers')) return html('<a href="/jobs">Jobs</a><a href="/jobs?country=IN">India jobs</a>');
+    assert.equal(url, careerHome + 'jobs?country=IN');
+    return html('<a href="/jobs/123">Marketing Intern</a>');
+  });
+  assert.equal(result.page.inspection.records[0].location_text, null);
+});
+
+test('unsupported India tenant links remain links only and never trigger cross-domain traffic', async () => {
+  const seen = [];
+  const result = await checkPortal(company, async url => {
+    seen.push(url);
+    return html('<title>Nightfall Labs</title><a href="https://other.keka.com/careers">Careers</a>' +
+      '<a href="https://nightfalllabs.zohorecruit.in/jobs/Careers">Careers</a>');
+  });
+  assert.deepEqual(seen, [careerHome]);
+  assert.equal(result.status, 'unsupported');
+  assert.equal(result.careers_url, 'https://nightfalllabs.zohorecruit.in/jobs/Careers');
+  assert.equal(result.page, undefined);
+  assert.equal(result.source, undefined);
 });

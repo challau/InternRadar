@@ -141,7 +141,7 @@ test('local monitor syncs ATS boards with gh_jid URLs and discovers boards from 
               id: 'lev-1',
               text: 'Backend Intern',
               hostedUrl: 'https://jobs.lever.co/example-co/lev-1',
-              categories: { location: 'Remote' },
+              categories: { location: 'Remote, India' },
               descriptionPlain: 'Summer internship.',
             },
           ]),

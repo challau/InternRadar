@@ -1,6 +1,6 @@
 # InternRadar
 
-InternRadar checks public employer sources for internships and fresher roles. It runs locally without a login, hosted database or API key. Each installation keeps its own job history.
+InternRadar checks public employer sources for **internships and fresher roles across India**. It runs locally without a login, hosted database or API key. Each installation keeps its own job history.
 
 ## Start on any computer
 
@@ -25,9 +25,17 @@ While the supervisor runs, macOS caffeinate prevents idle sleep. Closing the lid
 
 The full directory loads in one request. Companies with openings appear first. The browser displays 40 companies at a time to keep scrolling responsive. Scroll down to browse or type in the single search box to search the entire directory immediately.
 
-- Try `internships`, `software intern India`, `freshers`, or a company name. A company name can also find an employer with no confirmed openings.
+- Try `internships`, `software intern Pune`, `freshers`, `Bengaluru`, or a company name. A company name can also find an employer with no confirmed openings.
 - Click a company name to see check times and all matching roles. Use **Apply for this role** to open the employer’s listing.
 - Results refresh every 30 seconds. A new installation starts with the directory and collects roles while running. Expand the monitor summary to see coverage and retries or [download a company report](http://127.0.0.1:4317/api/coverage.csv).
+
+## India coverage
+
+All 12,473 employers stay in the directory, including companies headquartered abroad. Each vacancy needs evidence of an Indian location. The filter accepts Indian country codes, all 28 states and 8 union territories, and recognized city, district and town names. Search understands alternative names such as Gurgaon and Gurugram. A multi-office listing can qualify through any of its Indian locations.
+
+Remote roles need explicit eligibility in India. A generic “Remote” or “APAC” label is insufficient. Some employers omit locations, use ambiguous place names or hide eligibility in application forms. These limits can cause missed matches or incorrect results.
+
+SmartRecruiters receives a country filter for India. For sources with a global feed, the local monitor checks the feed and keeps only India matches. Workday prioritizes Indian locations in its sample. Upgrading an existing installation filters previously saved roles and starts a fresh count of successful India checks.
 
 ## What gets checked every minute?
 
@@ -37,9 +45,24 @@ The summary and `npm run status` show the latest 60 seconds and three separate c
 
 Workers refill as checks finish and share capacity across providers. Job feeds target one minute between starts and skip missed slots. Discovery revisits unresolved sites and checks known career pages, alternating between those groups. Requests to a shared ATS host are spaced at least 250 milliseconds apart, which limits that host to at most 240 requests a minute. Slow responses, retries, provider limits and website restrictions can delay a full pass considerably. Continuous polling can use significant bandwidth.
 
-The monitor supports Greenhouse, Lever, Ashby, SmartRecruiters, Recruitee and Workable. It samples up to 12 Workday details from supported public sitemaps. For large SmartRecruiters boards it reads the index and requests up to 20 additional job details, prioritizing early-career titles. These samples and job listings extracted from official careers pages are marked as partial. Greenhouse and Ashby can confirm unchanged listings via an HTTP 304 response. A changed page alone does not establish an opening. A directory entry or a successful check cannot guarantee every role is available. Employers may block automated access, require JavaScript or omit deadlines. Always check eligibility and availability on the application page.
+The monitor supports Greenhouse, Lever, Ashby, SmartRecruiters, Recruitee and Workable. Greenhouse and Ashby can confirm unchanged listings via an HTTP 304 response. It samples up to 12 Workday details from supported public sitemaps. For large SmartRecruiters boards it reads the index and requests up to 20 additional job details, prioritizing early-career titles.
+
+The monitor marks samples, listings extracted from employer pages and public indexes from BambooHR, Breezy, JazzHR, Jobvite, Personio, Teamtailor and Trakstar as partial. A directory entry or a successful check cannot guarantee every role is available. Employers may block automated access, require JavaScript or omit deadlines. Always check eligibility and availability on the application page.
 
 A complete feed can confirm removals. Published deadlines expire automatically. Incomplete results cannot confirm closure. During transient failures the last known jobs remain visible with a retry label for up to six hours. The site hides unconfirmed roles until the source confirms them again.
+
+## Directory sources
+
+- `data/official-careers.json` includes 203 employers with career links and references. The CSV includes these references even if automated checks fail.
+- `data/career-leads.json` contains 2,867 possible sources matched by employer name from the [OpenJobs company directory](https://github.com/outscal/OpenJobs/tree/cdcc533521afb61f4e60657b3dbe06e484ccddcf). The monitor checks the destination and employer identity before using a candidate. Importing a link never counts as a job check.
+- `data/india-locations.json` contains 9,789 place names grouped and deduplicated within each state or territory. These come from the states, districts, subdistricts and urban local bodies in [Indian Cities Data](https://github.com/kalyangupta12/indian-cities-data/tree/ce94ea75b7afdadac76de78dce4286ed11bdf82f). Both data licenses are in [data/licenses](data/licenses).
+
+The data files are included. To rebuild them from local copies of the linked revisions, run these commands in the InternRadar directory.
+
+```sh
+node scripts/import-career-leads.mjs /path/to/OpenJobs/data/companies_v2.json
+node scripts/import-india-locations.mjs /path/to/indian-cities-data/data/generated
+```
 
 ## Local files and checks
 

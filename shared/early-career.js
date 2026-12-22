@@ -35,6 +35,12 @@ export function classifyEarlyCareerRole(record = {}) {
 
   if (isInternTitle || isInternType) return 'internship';
 
+  // Some careers pages put the required experience directly in the title.
+  // A junior role with a positive lower bound is not entry-level for a fresher.
+  if (/\b[1-9]\d*\s*(?:\+|[-–—]\s*\d+|to\s+\d+)?\s*(?:years?|yrs?)\b/i.test(
+    title.replace(/\b0\s*(?:[-–—]|to)\s*\d+\s*(?:years?|yrs?)\b/gi, ''))) return null;
+  if (/\b[1-9]\d*\s*(?:[-–—]|to)\s*\d+\s*(?:years?|yrs?)\b[^.\n]{0,60}\bexperience\b/i.test(description)) return null;
+
   const hasExplicitFresherTitle = FRESHER_TITLE.test(title);
   const isGraduateOrFresherType = record.job_type === 'fresher' || record.job_type === 'graduate' || record.experience_level === 'fresher';
 
@@ -64,6 +70,14 @@ const QUERY_SYNONYMS = [
   [/\bfullstack\b/g, 'full stack fullstack'],
 ];
 
+const CITY_NAMES = [
+  ['bengaluru', 'bangalore'], ['gurugram', 'gurgaon'], ['mumbai', 'bombay'],
+  ['kolkata', 'calcutta'], ['chennai', 'madras'], ['puducherry', 'pondicherry'],
+  ['mysuru', 'mysore'], ['kochi', 'cochin'], ['thiruvananthapuram', 'trivandrum'],
+  ['mangaluru', 'mangalore'], ['visakhapatnam', 'vizag'], ['panaji', 'panjim'],
+  ['tiruchirappalli', 'trichy'], ['bhubaneswar', 'bhubaneshwar'],
+].map(names => [new RegExp('\\b(?:' + names.join('|') + ')\\b', 'i'), names.join(' ')]);
+
 export function normalizeSearchTerms(raw = '') {
   let text = String(raw || '').toLowerCase().replace(/[^\p{L}\p{N}\s.+#-]/gu, ' ').replace(/\s+/g, ' ').trim();
   if (!text) return [];
@@ -84,7 +98,10 @@ export function scoreRoleMatch(role, rawQuery = '') {
 
   const title = `${role.title || ''} ${role.normalizedTitle || ''}`.toLowerCase();
   const company = (role.companyName || '').toLowerCase();
-  const location = `${role.location || ''} ${role.country || ''} ${role.workMode || ''}`.toLowerCase();
+  let location = `${role.location || ''} ${role.country || ''} ${role.workMode || ''}`.toLowerCase();
+  for (const [pattern, names] of CITY_NAMES) {
+    if (pattern.test(location)) location += ' ' + names;
+  }
   const meta = `${role.roleType || ''} ${role.category || ''} ${role.description || ''}`.toLowerCase();
   const full = `${title} ${company} ${location} ${meta}`;
 

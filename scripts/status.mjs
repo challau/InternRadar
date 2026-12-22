@@ -21,15 +21,11 @@ try {
   else console.log(checks.everyMinute, 'companies succeeded in all three minutes,', checks.distinct, 'in at least one');
   console.log(checks.successfulLastHour, 'successful in the last hour,', coverage.pageOnly, 'page changes only,', coverage.overdue, 'overdue');
   console.log(coverage.pending, 'queued,', coverage.failed, 'retrying,', coverage.unresolved, 'unresolved');
-  for (const region of ['India', 'Global']) {
-    for (const type of ['internship', 'fresher']) {
-      const params = new URLSearchParams({ group: 'company', roleType: type, limit: '1' });
-      if (region === 'India') params.set('country', 'India');
-      const { total, roleTotal } = await read('roles?' + params);
-      console.log(region, type, '·', total, 'companies ·', roleTotal, 'listings');
-    }
+  for (const type of ['internship', 'fresher']) {
+    const params = new URLSearchParams({ group: 'company', country: 'India', roleType: type, limit: '1' });
+    const { total, roleTotal } = await read('roles?' + params);
+    console.log('India', type, '·', total, 'companies ·', roleTotal, 'listings');
   }
-  console.log('Global includes India. One company may offer both role types.');
   if (!running) process.exitCode = 1;
 } catch (error) {
   console.error('Cannot read the local monitor.', error.message);

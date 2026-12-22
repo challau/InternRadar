@@ -22,6 +22,7 @@ export function createLocalApiRouter({ store, monitor }) {
       storage: 'local-json',
       companies: status.totalCompanies,
       roles: status.totalRoles,
+      locationScope: status.locationScope,
       intervalMinutes: status.intervalMinutes,
     });
   });
@@ -41,13 +42,13 @@ export function createLocalApiRouter({ store, monitor }) {
     const headings = ['Company', 'ID', 'Snapshot UTC', 'Job check in past 60s',
       ...minutes.map(m => 'Job check in minute ending ' + m.end),
       'Latest outcome', 'Last attempt UTC', 'Last job check UTC', 'Last check scope',
-      'Next eligible UTC', 'Provider', 'Careers', 'Website', 'Last error'];
+      'Next eligible UTC', 'Provider', 'Careers', 'Website', 'Last error', 'Scope', 'India internships', 'India fresher roles', 'Official reference'];
     const lines = rows.map(c => [
       c.name, c.id, at, Date.parse(c.lastSuccessfulAt) > Date.parse(at) - 60_000 &&
         Date.parse(c.lastSuccessfulAt) <= Date.parse(at), ...c.recent,
       c.status, c.lastCheckedAt, c.lastSuccessfulAt,
       c.lastCheckPartial == null ? '' : c.lastCheckPartial ? 'Partial' : 'Full',
-      c.nextCheckAt, c.provider, c.careersUrl, c.website, c.lastError,
+      c.nextCheckAt, c.provider, c.careersUrl, c.website, c.lastError, 'India', c.internshipCount, c.fresherCount, c.evidenceUrl,
     ]);
     res.attachment('internradar-coverage.csv').type('text/csv')
       .send([headings, ...lines].map(line => line.map(cell).join(',')).join('\r\n'));
