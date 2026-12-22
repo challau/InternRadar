@@ -337,3 +337,57 @@ test('worker can be paused without polling a career source and still applies kno
   stop();
   assert.deepEqual(client.requests.map(({name}) => name), ['expire_radar_deadlines']);
 });
+
+test('India detail requests progress across polls and use only listings still in the live index', async () => {
+  const source = sourceFrom({provider:'smartrecruiters', careerUrl:'https://careers.smartrecruiters.com/Acme'});
+  let index = Array.from({length:24}, (_,i) => ({
+    id:String(i), name:'Software Developer', jobAdId:'version-' + i, releasedDate:now,
+    experienceLevel:{id:i === 23 ? 'internship' : 'mid_senior_level'}, location:{country:'in'},
+  }));
+  const calls = [];
+  const fetcher = async value => {
+    const url = new URL(value);
+    if (url.searchParams.has('offset')) {
+      assert.equal(url.searchParams.get('country'), 'in');
+      return response({offset:0, totalFound:index.length, content:index});
+    }
+    const id = url.pathname.split('/').at(-1);
+    calls.push(id);
+    return response({id, postingUrl:'https://jobs.smartrecruiters.com/Acme/' + id,
+      jobAd:{sections:{jobDescription:{text:'Qualifications'}}}});
+  };
+  const read = (time=now) => collectLocalListings(source, {fetcher, indiaOnly:true, now:time}, rows => rows);
+  const first = await read();
+  assert.equal(calls[0],'23');
+  assert.equal(first[0].employment,'Internship');
+  assert.equal(first.partial,true);
+  assert.equal(calls.length,20);
+  const next = await read();
+  assert.equal(next.length,24);
+  assert.equal(calls.length,24);
+  assert.equal(next.partial,undefined);
+  index.pop();
+  index[2].jobAdId = 'new-release';
+  const changed = await read();
+  assert.equal(changed.length,23);
+  assert.ok(!changed.some(r=>r.id==='23'));
+  assert.deepEqual(calls.slice(24), ['2']);
+  assert.equal((await read('2026-11-20T13:00:00Z')).partial,true);
+  assert.equal(calls.length,45);
+});
+
+test('one withdrawn SmartRecruiters detail cannot take the employer offline or confirm a closure', async () => {
+  const source=sourceFrom({provider:'smartrecruiters', careerUrl:'https://careers.smartrecruiters.com/Acme'});
+  const load = (withdrawAll=false) => collectLocalListings(source,{indiaOnly:true,fetcher:async value=>{
+    const url=new URL(value);
+    if (url.searchParams.has('offset')) return response({offset:0,totalFound:2,content:[
+      {id:'1',name:'Data Intern'}, {id:'2',name:'Software Intern'},
+    ]});
+    if (withdrawAll || url.pathname.endsWith('/1')) return new Response(null,{status:404});
+    return response({id:'2',postingUrl:'https://jobs.smartrecruiters.com/Acme/2'});
+  }},rows=>rows);
+  const result=await load();
+  assert.equal(result.partial,true);
+  assert.deepEqual(result.map(row=>row.id),['2']);
+  await assert.rejects(load(true),/No SmartRecruiters job details/);
+});

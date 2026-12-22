@@ -126,3 +126,16 @@ test('directory suggestions alone cannot verify a source or borrow an unrelated 
     }
   }
 });
+
+test('distinguish country codes from homonyms and remote eligibility exclusions', () => {
+  for (const location of ['Remote (IND)', 'Remote - IND', 'IND']) {
+    assert.match(indiaLocation({location}), /India/);
+  }
+  for (const location of ['Hyderabad, PK', 'Hyderabad (PAK)', 'Remote excluding candidates from India',
+    'Remote outside of India', 'Remote except for India', 'India (not eligible)', 'Remote - India not allowed',
+    'Remote except IND', 'Indianapolis, IN']) {
+    assert.equal(indiaLocation({location}), null, location);
+  }
+  assert.equal(indiaLocation({country:'IN',location:'India (not eligible)'}), null);
+  assert.equal(indiaLocation({location:'Hyderabad, PK / Hyderabad, Telangana'}), 'Hyderabad, Telangana');
+});

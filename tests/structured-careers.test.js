@@ -77,3 +77,17 @@ test('confirmed job index with no early-career roles differs from generic career
     <a href="/career/teams">Engineer</a>
     <a href="/vacancies/location">Sales Intern</a>`), null);
 });
+
+test('recheck the curated careers domain even when it differs from the corporate homepage', async () => {
+  const careersUrl = 'https://examplejobs.org/vacancies';
+  const company = {website, careersUrl, officialPage:careersUrl};
+  const opts = {fetchPage:async (url, options) => {
+    assert.equal(url, careersUrl);
+    assert.ok(!options.allowedHosts.has('unrelated.org'));
+    return new Response(html([posting('Design Intern','/jobs/701',{jobLocation:'Mumbai'})]));
+  }};
+  const [row] = await readStructuredCareers(company, opts);
+  assert.equal(row.location_text, 'Mumbai');
+  assert.equal(row.application_url,'https://examplejobs.org/jobs/701');
+  assert.equal(await readStructuredCareers({...company,careersUrl:'https://unrelated.org/jobs'},opts),null);
+});

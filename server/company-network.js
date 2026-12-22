@@ -21,6 +21,23 @@ const globalIpv6 = new BlockList();
 globalIpv6.addSubnet('2000::', 3, 'ipv6');
 const nextRequest = new Map();
 const robotRules = new Map();
+// Tenants use separate hosts but can share a request quota. Pause Workday
+// after throttling, including a 429 from robots.txt, without stalling other ATSs.
+let workdayNext = 0;
+export const workdayReady = (now = Date.now()) => now >= workdayNext;
+
+async function paceWorkday(signal) {
+  while (!workdayReady()) {
+    const ms = workdayNext - Date.now();
+    if (ms > 3000) {
+      const error = new PublicFetchError('Workday rate limit. Retry later.', 'RATE_LIMITED');
+      error.retryAfterMs = ms;
+      throw error;
+    }
+    await delay(Math.max(1, ms), undefined, {signal});
+  }
+  workdayNext = Date.now() + 1500;
+}
 // Keep one rotation of the directory. Evicting after only 2,000 hosts
 // caused a fresh robots request on almost every visit to a known site.
 const MAX_CACHE_ENTRIES = 25_000;
@@ -194,6 +211,8 @@ export async function fetchPublicUrl(input, options = {}) {
       throw new PublicFetchError('The site does not resolve exclusively to public addresses.', 'INVALID_DESTINATION');
     }
     await waitForHost(url.hostname, Math.max(minIntervalMs, crawlDelay), signal);
+    const workday = url.hostname.endsWith('.myworkdayjobs.com');
+    if (workday) await paceWorkday(signal);
     // Use the original hostname for HTTP Host and TLS verification, and only the vetted address for TCP.
     const response = await transport(url, records.find(({ family }) => family === 4) || records[0], {
       signal, headers, maxBytes: Math.min(maxBytes, 10_485_760)
@@ -203,6 +222,10 @@ export async function fetchPublicUrl(input, options = {}) {
       const retryMs = retryAfter && /^\d+$/.test(retryAfter)
         ? Number(retryAfter) * 1000
         : Date.parse(retryAfter) - Date.now();
+      if (workday && response.status === 429) {
+        const pause = Number.isFinite(retryMs) && retryMs > 0 ? retryMs : 60_000;
+        workdayNext = Math.max(workdayNext, Date.now() + Math.min(pause, 86_400_000));
+      }
       if (Number.isFinite(retryMs) && retryMs > 0) {
         boundedSet(nextRequest, url.hostname, Date.now() + Math.min(retryMs, 86_400_000));
       }
@@ -289,7 +312,9 @@ async function readRobots(url, options) {
     ...options, onExternalRedirect: undefined, maxBytes: 512_000, headers: { accept: 'text/plain' }
   });
   if (![404, 410].includes(response.status) && !response.ok) {
-    throw new PublicFetchError('The site’s robots policy could not be checked.', 'ROBOTS_UNAVAILABLE');
+    const error = new PublicFetchError('The site’s robots policy could not be checked (HTTP ' + response.status + ').', 'ROBOTS_UNAVAILABLE');
+    error.retryAfterMs = Math.max(0, (nextRequest.get(url.hostname) || 0) - Date.now());
+    throw error;
   }
   const rules = response.ok ? await response.text() : '';
   cacheRules(url.origin, rules);

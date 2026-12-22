@@ -1,10 +1,11 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { memo, useDeferredValue, useEffect, useMemo, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { ChevronDown, ExternalLink, Radar, Search } from 'lucide-react';
+import { ExternalLink, Radar, Search } from 'lucide-react';
 import { scoreRoleMatch } from '../shared/early-career.js';
 import './app.css';
 
-const PAGE_SIZE = 40;
+const LETTERS = '#ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('');
+const initial = name => name.normalize('NFD')[0]?.toUpperCase().match(/^[A-Z]$/)?.[0] || '#';
 
 async function get(url, signal) {
   const response = await fetch(url, { signal });
@@ -34,25 +35,29 @@ function Role({ job }) {
 
 function coverageLabel(company) {
   if (company.status === 'sync_failed') return 'Retry scheduled';
-  if (company.status === 'monitored') return Date.now() - Date.parse(company.lastSuccessfulAt) < 60000 ? 'Jobs checked' : 'Update due';
+  if (company.status === 'monitored') {
+    if (Date.now() - Date.parse(company.lastSuccessfulAt) >= 60000) return 'Update due';
+    return company.lastCheckPartial ? 'Partial check' : 'Jobs checked';
+  }
   if (company.status === 'careers_portal' && company.pageWatched) return 'Page changes only';
   if (!company.lastCheckedAt || company.status === 'pending_sync') return 'Queued';
   return 'Looking for a job source';
 }
 
-function CompanyRow({ company }) {
-  const [expanded, setExpanded] = useState(false);
+function CompanyRow({ company, number, searching }) {
+  const [expanded, setExpanded] = useState(searching && company.roles.length > 0);
   const { roles } = company;
   const internships = roles.filter(role => role.roleType === 'internship').length;
   const freshers = roles.length - internships;
-  return <li className="company">
+  return <div role="listitem" id={'employer-' + company.id} className="company">
     <button className="row" onClick={() => setExpanded(!expanded)} aria-expanded={expanded}>
+      <span className="position" aria-hidden="true">{number}</span>
       <span className="employer">{company.name}</span>
       {roles.length ? <>
         {internships > 0 && <span className="intern-count">{internships} internship{internships !== 1 && 's'}</span>}
         {freshers > 0 && <span className="grad-count">{freshers} fresher{freshers !== 1 && 's'}</span>}
-      </> : <span className="state">{coverageLabel(company)}</span>}
-      <ChevronDown size={16} className={expanded ? 'rotated' : ''}/>
+      </> : <span className={'state ' + company.status}>{coverageLabel(company)}</span>}
+      <span aria-hidden="true" className="chevron"/>
     </button>
     {expanded && <div className="roles">
       <div className="links">
@@ -60,18 +65,57 @@ function CompanyRow({ company }) {
         <LinkButton href={company.website}>Website</LinkButton>
         <LinkButton href={company.careersUrl}>Careers</LinkButton>
       </div>
-      {company.lastSuccessfulAt && <p>Last job check · {new Date(company.lastSuccessfulAt).toLocaleString()}{company.lastCheckPartial && ' · Partial listing check'}</p>}
+      {company.lastCheckedAt && company.lastCheckedAt !== company.lastSuccessfulAt &&
+        <p>Last attempt · {new Date(company.lastCheckedAt).toLocaleString()}</p>}
+      {company.lastSuccessfulAt && <p>Last India job check · {new Date(company.lastSuccessfulAt).toLocaleString()}{company.lastCheckPartial && ' · Partial listing check'}</p>}
       {company.nextCheckAt && <p>Next attempt · {Date.parse(company.nextCheckAt) <= Date.now() ? 'Queued' : new Date(company.nextCheckAt).toLocaleString()}</p>}
       {company.status === 'sync_failed' && company.lastError && <p>Last attempt failed · {company.lastError}</p>}
-      {!roles.length && <p>No confirmed openings in India yet.</p>}
+      {!roles.length && <p>{company.status === 'monitored' ? 'No matching openings in the India listings checked.' : 'India openings could not be confirmed. Check the employer’s careers page.'}</p>}
       {roles.map(job => <Role key={job.id} job={job}/>)}
     </div>}
-  </li>;
+  </div>;
+}
+
+// Keep every company name in the document, including during background
+// refreshes. Off-screen groups skip layout and painting until needed.
+const Directory = memo(function Directory({ results, query }) {
+  const groups = [];
+  for (let start = 0; start < results.length; start += 60) {
+    const rows = results.slice(start, start + 60);
+    groups.push(<div className="directory-group" key={start} role="presentation"
+        style={{'--group-height': rows.length * 49 + 'px'}}>
+      {rows.map((company, i) => <CompanyRow key={company.id} company={company}
+        number={start + i + 1} searching={Boolean(query)}/>)}
+    </div>);
+  }
+  return <div role="list" aria-label="Companies checked for India jobs" className="company-list">{groups}</div>;
+});
+
+function JumpToCompany({ results }) {
+  const starts = useMemo(() => {
+    const map = new Map();
+    for (const row of results) {
+      const key = initial(row.name);
+      if (!map.has(key)) map.set(key, row.id);
+    }
+    return map;
+  }, [results]);
+  function jump(event) {
+    const row = document.getElementById('employer-' + event.target.value);
+    if (!row) return;
+    row.scrollIntoView({block:'start'});
+    row.querySelector('button')?.focus({preventScroll:true});
+  }
+  return <select aria-label="Jump to companies by first letter" value="" onChange={jump}>
+    <option disabled value="">Jump to A–Z</option>
+    {LETTERS.filter(letter => starts.has(letter)).map(letter =>
+      <option key={letter} value={starts.get(letter)}>{letter}</option>)}
+  </select>;
 }
 
 function App() {
   const [input, setInput] = useState('');
-  const [limit, setLimit] = useState(PAGE_SIZE);
+  const [alphabetical, setAlphabetical] = useState(false);
   const [companies, setCompanies] = useState([]);
   const [status, setStatus] = useState(null);
   const [error, setError] = useState('');
@@ -97,9 +141,14 @@ function App() {
     return () => { controller.abort(); clearTimeout(timer); };
   }, []);
 
-  const query = input.trim().toLowerCase();
+  const query = useDeferredValue(input.trim().toLowerCase());
   const results = useMemo(() => {
-    if (!query) return companies;
+    if (!query) {
+      if (!alphabetical) return companies;
+      const collator = new Intl.Collator('en', {sensitivity:'base', numeric:true});
+      return [...companies].sort((a,b) => initial(a.name).localeCompare(initial(b.name)) ||
+        collator.compare(a.name, b.name));
+    }
     const internships = /\bintern(?:s|ships?)?\b/.test(query);
     const freshers = /\b(?:freshers?|new grads?|entry[- ]level)\b/.test(query);
     const terms = query.replace(/\b(?:intern(?:s|ships?)?|freshers?|new grads?|entry[- ]level)\b/g, '').trim();
@@ -108,22 +157,16 @@ function App() {
       const roles = company.roles.filter(role =>
         (internships === freshers || role.roleType === (internships ? 'internship' : 'fresher')) &&
         scoreRoleMatch({ ...role, companyName: company.name }, terms) > 0);
-      if (roles.length || (!internships && !freshers && company.name.toLowerCase().includes(query))) {
+      const nameMatch = !internships && !freshers && company.name.toLowerCase().includes(query) &&
+        (!/^(?:ai|ml|sde|swe|fde|it|hr|qa|ui|ux)$/.test(query) ||
+          company.name.toLowerCase().split(/[^a-z0-9]+/).includes(query));
+      if (roles.length || nameMatch) {
         matches.push({ ...company, roles });
       }
     }
     return matches.sort((a, b) => b.roles.length - a.roles.length);
-  }, [query, companies]);
+  }, [query, companies, alphabetical]);
 
-  const more = useRef(null);
-  useEffect(() => {
-    if (!more.current || !window.IntersectionObserver) return;
-    const observer = new IntersectionObserver(([entry]) => {
-      if (entry.isIntersecting) setLimit(n => n + PAGE_SIZE);
-    }, { rootMargin: '500px' });
-    observer.observe(more.current);
-    return () => observer.disconnect();
-  }, [limit, results.length]);
   const roleCount = results.reduce((sum, row) => sum + row.roles.length, 0);
   const coverage = status?.coverage;
   const checks = status?.checks;
@@ -136,12 +179,19 @@ function App() {
     <div className="controls">
       <div className="search-box"><Search size={22}/>
         <input aria-label="Search internships and fresher roles" type="search" maxLength={160} value={input}
-          onChange={e => { setInput(e.target.value); setLimit(PAGE_SIZE); }}
+          onChange={e => { setInput(e.target.value); window.scrollTo(0, 0); }}
           placeholder="Search by role, company or Indian city"/>
       </div>
+      {!query && <select aria-label="Company order" value={alphabetical ? 'alpha' : 'openings'}
+        onChange={e => { setAlphabetical(e.target.value === 'alpha'); window.scrollTo(0, 0); }}>
+        <option value="openings">Openings first</option><option value="alpha">Company A–Z</option>
+      </select>}
+      {!query && alphabetical && <JumpToCompany results={results}/>}
     </div>
     {coverage && checks && <details className="coverage">
-      <summary>{checks.successfulLastMinute.toLocaleString()} of {status.totalCompanies.toLocaleString()} companies had a successful job check in the last minute</summary>
+      <summary>{coverage.scheduled.toLocaleString()} companies scheduled for India · {checks.successfulLastHour.toLocaleString()} checked for jobs in the past hour</summary>
+      <p>{(checks.successfulLastHour - checks.partialLastHour).toLocaleString()} full feed checks and {checks.partialLastHour.toLocaleString()} partial checks in the past hour, counted once per company.</p>
+      <p>{checks.successfulLastMinute.toLocaleString()} of {status.totalCompanies.toLocaleString()} companies had a successful job check in the last minute.</p>
       <p>{checks.attemptedLastMinute.toLocaleString()} companies had a check or discovery attempt. {checks.partialLastMinute.toLocaleString()} successful checks covered partial listings.</p>
       <p>{status.discoveredPortalsCount.toLocaleString()} companies have careers links. {status.companiesWithOpenings.toLocaleString()} companies have openings in India.</p>
       {checks.everyMinute == null
@@ -156,11 +206,8 @@ function App() {
       <span>{status ? results.length.toLocaleString() + (results.length === 1 ? ' company · ' : ' companies · ') + roleCount.toLocaleString() + (roleCount === 1 ? ' role in India' : ' roles in India') : error ? '' : 'Loading…'}</span>
     </div>
     {error && <p className="error" role="alert">{error}</p>}
-    <ul className="company-list">
-      {results.slice(0, limit).map(company => <CompanyRow key={company.id + ':' + query} company={company}/>)}
-    </ul>
+    {results.length > 0 && <Directory key={query} results={results} query={query}/>}
     {status && !results.length && <p className="empty">No matches. Try “internship”, “fresher” or a company name.</p>}
-    {results.length > limit && <button ref={more} className="more load" onClick={() => setLimit(limit + PAGE_SIZE)}>Show more companies</button>}
     <p className="note">Only India-based roles and remote jobs open to applicants in India are shown. Check the employer’s page for availability, especially when a retry is pending.</p>
   </main>;
 }

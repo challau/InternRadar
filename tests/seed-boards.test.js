@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { identifyCareerBoard } from '../server/ats-connectors.js';
+import { identifyExtraBoard } from '../server/extra-careers.js';
 import { identifyWorkdayBoard } from '../server/workday.js';
 
 test('bundled job boards have unique employers and canonical public board identities', async () => {
@@ -22,7 +23,7 @@ test('bundled job boards have unique employers and canonical public board identi
       assert.equal(url.protocol, 'https:');
       assert.doesNotMatch(url.hostname, /(^|\.)(?:bit\.ly|linkedin\.com|linktr\.ee|outscal\.com)$/i);
     }
-    const source = identifyCareerBoard(careerUrl) || identifyWorkdayBoard(careerUrl);
+    const source = identifyCareerBoard(careerUrl) || identifyWorkdayBoard(careerUrl) || identifyExtraBoard(careerUrl);
     assert.deepEqual(source, { provider, boardId, careerUrl }, 'Invalid board for ' + name);
     const key = provider + ':' + boardId.toLowerCase();
     assert.ok(!sources.has(key), 'Board assigned to multiple employers ' + key);

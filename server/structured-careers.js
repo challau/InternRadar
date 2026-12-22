@@ -100,8 +100,13 @@ export function normalizeStructuredPostings(postings, pageUrl, website, now = Da
 }
 
 export async function readStructuredCareers(company, options = {}) {
-  const website = company.website;
-  if (!website || !company.careersUrl) return null;
+  if (!company.careersUrl) return null;
+  // A curated careers site may have its own domain. Only trust its recorded
+  // host for this page, never an arbitrary saved redirect.
+  const official = company.officialPage && new URL(company.officialPage);
+  const website = official && official.origin === new URL(company.careersUrl).origin
+    ? official.origin : company.website;
+  if (!website) return null;
   const host = hostGroup(new URL(website).hostname);
   const allowedHosts = new Set([host, 'www.' + host]);
   for (const prefix of ['careers.', 'career.', 'jobs.', 'job.', 'work.', 'recruiting.', 'join.']) allowedHosts.add(prefix + host);

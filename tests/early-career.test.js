@@ -89,3 +89,50 @@ test('scoreRoleMatch expands common developer search synonyms', () => {
   assert.ok(scoreRoleMatch(role, 'typescript') > 0);
   assert.equal(scoreRoleMatch(role, 'ios swiftui'), 0);
 });
+
+test('experience requirements and explicit exclusions override a junior title', () => {
+  for (const description of [
+    'Experience: 3–5 years', 'Must have 3 years of experience', '5 years of professional experience',
+    'Minimum 5 years in IT.', '7+ yrs in SQL, Spark', 'Proven experience supporting senior leaders as an Executive Assistant.',
+    'No freshers', 'Freshers are not eligible', 'Freshers need not apply.',
+  ]) {
+    assert.equal(classifyEarlyCareerRole({ title: 'Junior Developer', description }), null, description);
+  }
+  assert.equal(classifyEarlyCareerRole({ title: 'Analyst – No Freshers' }), null);
+  assert.equal(classifyEarlyCareerRole({ title: 'Software Intern', description: 'Experience required: 3 years' }), null);
+});
+
+test('keep zero-based experience ranges, welcomes and internship lengths', () => {
+  for (const description of [
+    '0–1 years of experience', '0 - 2 years of experience', 'No prior experience.', 'No experience required',
+    '1 year of experience preferred. Recent graduates are also welcome.',
+    '1 year of experience preferred. Freshers can apply.', '1 year of experience preferred. Fresh graduates welcome.',
+  ]) {
+    assert.equal(classifyEarlyCareerRole({ title: 'Support Associate', description }), 'fresher', description);
+  }
+  assert.equal(classifyEarlyCareerRole({ title: 'Support Associate', description: 'No experience required.' }), 'fresher');
+  assert.equal(classifyEarlyCareerRole({ title: 'Software Internship – 2 years', description: 'Duration: 2 years.' }), 'internship');
+});
+
+test('role search matches short acronyms as words and recognizes both forms', () => {
+  for (const [title, query] of [['Management Trainee', 'AI'], ['Trainer Intern', 'ai intern'],
+    ['Quality Intern', 'IT'], ['Researcher', 'HR'], ['UX Designer', 'UI']]) {
+    assert.equal(scoreRoleMatch({ title }, query), 0, query);
+  }
+  for (const [title, query] of [['Hardware Intern — Robotics & AI', 'ai intern'],
+    ['AI/ML Engineer - SDE 1', 'machine learning'], ['SDE I', 'software engineer'], ['IT Intern', 'it'],
+    ['Artificial Intelligence Intern', 'AI'], ['Machine Learning Intern', 'ml intern']]) {
+    assert.ok(scoreRoleMatch({ title }, query) > 0, query);
+  }
+});
+
+test('experienced job and entry-level qualification are distinct from an entry-level vacancy', () => {
+  assert.equal(classifyEarlyCareerRole({title:'Cybersecurity Analyst',experience_level:'senior',
+    description:'Entry-level role.'}),null);
+  assert.equal(classifyEarlyCareerRole({title:'Cybersecurity Analyst',
+    description:'Certifications: Entry-level certifications such as CompTIA Security+.'}),null);
+  assert.equal(classifyEarlyCareerRole({title:'Junior Analyst',
+    description:'Minimum-2 Years to Maximum 3 Years.'}),null);
+  assert.equal(classifyEarlyCareerRole({title:'Software Intern',
+    description:'At least 2 years of college completed.'}),'internship');
+});

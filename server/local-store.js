@@ -417,6 +417,7 @@ export async function createLocalStore({
     let successfulLastMinute = 0;
     let successfulLastHour = 0;
     let partialLastMinute = 0;
+    let partialLastHour = 0;
     let discoveredPortalsCount = 0;
     let companiesWithOpenings = 0;
     let nextBoardSyncAt = null;
@@ -433,7 +434,10 @@ export async function createLocalStore({
         const checked = Date.parse(company.lastCheckedAt);
         const verified = Date.parse(company.lastSuccessfulAt);
         if (checked > now - POLL_MS && checked <= now) attemptedLastMinute++;
-        if (verified > hourAgo && verified <= now) successfulLastHour++;
+        if (verified > hourAgo && verified <= now) {
+          successfulLastHour++;
+          if (company.lastCheckPartial) partialLastHour++;
+        }
         if (verified > now - POLL_MS && verified <= now) {
           successfulLastMinute++;
           if (company.lastCheckPartial) partialLastMinute++;
@@ -475,7 +479,7 @@ export async function createLocalStore({
       monitoredBoardsCount,
       structuredCount,
       verifiedCount: coverage.current,
-      checks: { attemptedLastMinute, successfulLastMinute, partialLastMinute, successfulLastHour, ...checkHistory.summary(now) },
+      checks: { attemptedLastMinute, successfulLastMinute, partialLastMinute, successfulLastHour, partialLastHour, ...checkHistory.summary(now) },
       coverage,
       websiteCount,
       checkedLastHourCount,
@@ -627,7 +631,8 @@ export async function createLocalStore({
     for (const c of companies) {
       if (filter === 'with_openings' && c.activeRoleCount <= 0) continue;
       if (filter === 'monitored' && (c.status !== 'monitored' || !c.lastSuccessfulAt || Date.parse(c.lastSuccessfulAt) < Date.now() - POLL_MS)) continue;
-      if (filter === 'india' && !c.activeRoleCount) continue;
+      // India is the scope of the entire directory, including foreign employers
+      // and companies without openings. Only with_openings filters empty rows.
       if (needle) {
         const hay = `${c.name} ${c.country || ''} ${c.category || ''}`.toLowerCase();
         if (!hay.includes(needle)) continue;

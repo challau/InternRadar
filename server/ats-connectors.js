@@ -202,6 +202,7 @@ async function pace(host, signal) {
 
 function feedError(response) {
   const error = new Error(`Career feed returned HTTP ${response.status}.`);
+  error.status = response.status;
   const retryAfter = response.headers.get('retry-after');
   if (retryAfter) {
     const seconds = Number(retryAfter);
@@ -301,6 +302,28 @@ function createFeedReader(fetcher, signal, requestTimeoutMs = 12_000, validator)
   };
 }
 
+// Only read public metadata for a recognized provider and a directory-supplied
+// board. SmartRecruiters returns empty pages even for unknown identifiers.
+export async function readBoardEmployer(source, {signal, fetcher} = {}) {
+  const board = identifyCareerBoard(source.careerUrl);
+  if (!board || board.provider !== source.provider || board.boardId !== source.boardId) return null;
+  const timeout = AbortSignal.timeout(6000);
+  const read = createFeedReader(fetcher, signal ? AbortSignal.any([signal, timeout]) : timeout);
+  const id = encodeURIComponent(board.boardId);
+  if (board.provider === 'smartrecruiters') {
+    const page = await read(`https://api.smartrecruiters.com/v1/companies/${id}/postings?country=in&limit=1&offset=0`);
+    const row = page?.content?.[0];
+    if (!row?.id || !sameBoard(row.company?.identifier, board.boardId) ||
+        !/^(in|ind|india)$/i.test(row.location?.country || '')) return null;
+    return row.company.name;
+  }
+  if (board.provider === 'greenhouse' && !new URL(board.careerUrl).hostname.includes('.eu.')) {
+    const data = await read(`https://boards-api.greenhouse.io/v1/boards/${id}`);
+    return data?.name || null;
+  }
+  return null;
+}
+
 function completeList(list, expected, provider) {
   if (!Array.isArray(list) || (expected != null &&
       (!Number.isSafeInteger(expected) || expected !== list.length))) {
@@ -320,6 +343,44 @@ async function readLever(source, read) {
     if (batch.length < PAGE_SIZE) return listings;
   }
   throw new Error('Lever listing pagination exceeded the supported limit.');
+}
+
+// Always read the entire live India index first. Reuse a detail only while
+// that exact employer, posting, published advert and release are still listed.
+// This lets subsequent polls progress beyond the first 20 detail requests.
+const smartDetails = new WeakMap();
+
+function smartDetailCache(request, source, now) {
+  if (!smartDetails.has(request)) smartDetails.set(request, new Map());
+  const cache = smartDetails.get(request);
+  function key(row) {
+    if (!row.jobAdId || !row.releasedDate) return null;
+    return JSON.stringify([source.board_id, row.id ?? row.uuid, row.jobAdId, row.releasedDate,
+      row.name, row.visibility, row.location, row.typeOfEmployment, row.experienceLevel]);
+  }
+  return {
+    get(row) {
+      const id = key(row);
+      const entry = cache.get(id);
+      if (!entry) return null;
+      if (entry.expires <= now) {
+        cache.delete(id);
+        return null;
+      }
+      return { ...row, ...entry.data };
+    },
+    put(row, detail) {
+      const id = key(row);
+      if (!id || ![detail.postingUrl, detail.applyUrl].some(url => officialApplicationURL(source, url))) return;
+      const sections = detail.jobAd?.sections;
+      const data = {postingUrl:detail.postingUrl, applyUrl:detail.applyUrl,
+        jobAd:{sections:{jobDescription:sections?.jobDescription, qualifications:sections?.qualifications,
+          additionalInformation:sections?.additionalInformation}}};
+      if (Buffer.byteLength(JSON.stringify(data)) > 32000) return;
+      if (cache.size >= 2000) cache.delete(cache.keys().next().value);
+      cache.set(id, {data, expires:now + 45 * 60_000});
+    },
+  };
 }
 
 async function readSmartRecruiters(source, read, _useMock, local) {
@@ -352,17 +413,22 @@ async function readSmartRecruiters(source, read, _useMock, local) {
   // The public listing API does not always include the description or official apply link.
   // Use published detail records from the same board, with a per-request and overall timeout.
   let selected = listings;
-  if (local && listings.length > 20) {
+  if (local) {
     // Download the whole index, but bound the number of follow-up requests.
     // Large boards can otherwise require thousands of detail calls per poll.
     // Only a matching detail record may generate an opening.
     const ready = [];
     const likely = [];
+    const entryLevel = [];
     const others = [];
     for (const row of listings) {
+      const cached = local.smartCache?.get(row);
       if (row.jobAd?.sections && (row.postingUrl || row.applyUrl)) ready.push(row);
+      else if (cached) ready.push(cached);
       else if (classifyEarlyCareerRole({title:row.name}) ||
-          /intern|graduate|apprentice/i.test(row.typeOfEmployment?.label || '')) likely.push(row);
+          /intern|graduate|apprentice/i.test(row.typeOfEmployment?.label || '') ||
+          row.experienceLevel?.id === 'internship') likely.push(row);
+      else if (row.experienceLevel?.id === 'entry_level') entryLevel.push(row);
       else others.push(row);
     }
     const count = 20;
@@ -372,7 +438,8 @@ async function readSmartRecruiters(source, read, _useMock, local) {
       return Array.from({length:n}, (_, i) => rows[(start + i) % rows.length]);
     }
     const priority = sample(likely, count);
-    selected = [...ready, ...priority, ...sample(others, count - priority.length)];
+    const entry = sample(entryLevel, count - priority.length);
+    selected = [...ready, ...priority, ...entry, ...sample(others, count - priority.length - entry.length)];
     local.partial = selected.length < listings.length;
   }
   const details = [];
@@ -381,13 +448,28 @@ async function readSmartRecruiters(source, read, _useMock, local) {
       details.push(listing);
     } else {
       const id = listing.id ?? listing.uuid;
-      const detail = await read(`${base}/${encodeURIComponent(id)}`);
+      let detail;
+      try {
+        detail = await read(`${base}/${encodeURIComponent(id)}`);
+      } catch (error) {
+        // A posting can close between the live index and its detail request.
+        // Preserve the rest of the board without treating this as a closure.
+        if (!local || ![404, 410].includes(error.status)) throw error;
+        local.partial = true;
+        continue;
+      }
       if (!detail || String(detail.id ?? detail.uuid) !== String(id)) {
         throw new Error('SmartRecruiters returned a detail record for the wrong listing.');
       }
+      if ((detail.company?.identifier && !sameBoard(detail.company.identifier, source.board_id)) ||
+          (detail.jobAdId && listing.jobAdId && detail.jobAdId !== listing.jobAdId)) {
+        throw new Error('SmartRecruiters returned a different employer or advert.');
+      }
+      local?.smartCache?.put(listing, detail);
       details.push({...listing, ...detail});
     }
   }
+  if (listings.length && !details.length) throw new Error('No SmartRecruiters job details could be confirmed.');
   return details;
 }
 
@@ -491,7 +573,8 @@ function mapSmartRecruiters(raw) {
     description:['jobDescription', 'qualifications', 'additionalInformation']
       .map((field) => sections[field]?.text).filter(Boolean).join('\n\n'),
     locations:[plainLocation(raw.location)],
-    employment:raw.typeOfEmployment?.label, level:raw.experienceLevel?.label,
+    employment:raw.experienceLevel?.id === 'internship' ? 'Internship' : raw.typeOfEmployment?.label,
+    level:raw.experienceLevel?.label,
     workMode:raw.location?.hybrid ? 'hybrid' : raw.location?.remote ? 'remote' : null,
     posted:raw.releasedDate, hidden:raw.visibility != null && raw.visibility !== 'PUBLIC'
   };
@@ -631,6 +714,9 @@ const MAX_CACHE_BYTES = 32 * 1024 * 1024;
 
 export async function collectLocalListings(source, options, normalize) {
   const local = { indiaOnly: options.indiaOnly };
+  if (source.provider === 'smartrecruiters' && options.indiaOnly) {
+    local.smartCache = smartDetailCache(options.fetcher || fetch, source, options.now ? Date.parse(options.now) : Date.now());
+  }
   if (!['greenhouse', 'ashby'].includes(source.provider)) {
     const records = normalize(await collectPublicListings(source, options, local));
     if (local.partial) records.partial = true;

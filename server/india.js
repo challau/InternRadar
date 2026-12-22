@@ -20,12 +20,11 @@ const places = new Set([...Object.keys(regions), ...Object.values(regions).flat(
 for (const place of ['north','south','east','west','central','island','international','bali','bari','washington','georgia','victoria','orange','toronto','london','remote','hybrid','sydney','mon','ntr','none','other','usa','united states','canada','home','multiple','global','asia','worldwide','']) places.delete(place);
 
 const indiaCode = /^(?:india|in|ind|bharat|भारत)$/i;
-const outside = /\b(?:korea|japan|china|bali|italy|spain|switzerland|thailand|pakistan|sindh|bangladesh|sri lanka|nepal|indonesia|united states|united kingdom|uae|united arab emirates|canada|australia|usa|us|uk|singapore|germany|philippines|indiana|california|texas|ohio|new york|ontario|maryland|louisiana|ca|ny|tx|oh|nj|la|md|il|pa|mi|or|wa)\b/i;
-const excluded = /\b(?:except|excluding|outside|not in|not available in|non)[ -]+india\b|\bindia (?:excluded|not eligible|not supported)\b/i;
+const outside = /\b(?:korea|japan|china|bali|italy|spain|switzerland|thailand|pakistan|pk|pak|sindh|bangladesh|sri lanka|nepal|indonesia|united states|united kingdom|uae|united arab emirates|canada|australia|usa|us|uk|singapore|germany|philippines|indiana|california|texas|ohio|new york|ontario|maryland|louisiana|ca|ny|tx|oh|nj|la|md|il|pa|mi|or|wa)\b/i;
+const excluded = /\b(?:except(?: for)?|excluding|outside(?: of)?|not in|not available in|non) (?:(?:candidates|applicants|residents) (?:from|in|of) )?(?:india|ind)\b|\b(?:india|ind) (?:is )?(?:excluded|not (?:eligible|supported|allowed|available|included))\b/i;
 const cities = /\b(?:mumbai|pune|bengaluru|bangalore|chennai|gurugram|gurgaon|hyderabad|kolkata|noida|delhi|ahmedabad|coimbatore|kochi)\b/i;
 
 function matchesPart(part) {
-  if (excluded.test(part)) return false;
   if (/\bindia\b/i.test(part)) return true;
   if (outside.test(part) || /,\s*ON\b/.test(part)) return false;
   if (cities.test(part)) return true;
@@ -42,10 +41,13 @@ export function indiaLocation(record) {
   const hasCode = indiaCode.test(country) || (Array.isArray(record.countries) && record.countries.some(c => indiaCode.test(c)));
   const text = String(record.location_text || record.location || record.text ||
     [record.city, record.state].filter(Boolean).join(', ')).trim();
-  const parts = text.split(/\s*(?:[·;|]|(?<!\d)\/|\s+(?:\+|or)\s+)\s*/i).filter(Boolean);
-  const indian = parts.filter(matchesPart);
   if (country && !hasCode && !/^(?:unknown|not specified|multiple countries)$/i.test(country)) return null;
-  if (excluded.test(text)) return null;
+  if (excluded.test(text.replace(/[\s,:;().–—-]+/g, ' '))) return null;
+  // A free-text IN may refer to Indiana. Only expand the unambiguous alpha-3
+  // code in standalone or remote labels. Structured country codes are handled above.
+  const parts = text.split(/\s*(?:[·;|]|(?<!\d)\/|\s+(?:\+|or)\s+)\s*/i).filter(Boolean)
+    .map(part => part.replace(/^((?:(?:remote|hybrid|work from home)[\s,:()–—-]+)?)IND(\)?)$/i, '$1India$2'));
+  const indian = parts.filter(matchesPart);
   if (indian.length) {
     return [...new Set(indian)].join(' · ');
   }

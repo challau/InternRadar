@@ -19,7 +19,8 @@ try {
   }
   if (checks.everyMinute == null) console.log('Measuring repeat coverage over three full minutes.');
   else console.log(checks.everyMinute, 'companies succeeded in all three minutes,', checks.distinct, 'in at least one');
-  console.log(checks.successfulLastHour, 'successful in the last hour,', coverage.pageOnly, 'page changes only,', coverage.overdue, 'overdue');
+  console.log(checks.successfulLastHour, 'companies checked for India jobs in the last hour, including', checks.partialLastHour, 'partial checks');
+  console.log(coverage.pageOnly, 'page changes only,', coverage.overdue, 'overdue');
   console.log(coverage.pending, 'queued,', coverage.failed, 'retrying,', coverage.unresolved, 'unresolved');
   for (const type of ['internship', 'fresher']) {
     const params = new URLSearchParams({ group: 'company', country: 'India', roleType: type, limit: '1' });

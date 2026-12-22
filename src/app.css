@@ -98,3 +98,14 @@ button:disabled{opacity:.45;cursor:default}
 .state,.row svg,.roles .links{color:#a3b4af}
 .roles .links{padding-top:12px;font-size:13px}
 @media(max-width:600px){.row{padding:0 10px;gap:8px;font-size:11px}.employer{font-size:14px}.state{max-width:45%}}
+.controls{position:sticky;top:0;z-index:2;background:#101615;padding:10px 0;margin:16px 0 8px}
+.controls select{font-size:14px;min-height:46px}
+.directory-group{content-visibility:auto;contain-intrinsic-size:auto var(--group-height)}
+.directory-group+.directory-group{border-top:1px solid #30403a}
+.company{content-visibility:visible;scroll-margin-top:82px}
+.position{font-size:12px;color:#93a69f;width:38px;font-variant-numeric:tabular-nums;text-align:right}
+.chevron{width:8px;height:8px;border-right:1.5px solid #a3b4af;border-bottom:1.5px solid #a3b4af;transform:rotate(45deg);margin:0 3px 4px}
+.row[aria-expanded=true] .chevron{transform:rotate(225deg);margin-bottom:0}
+.state.sync_failed{color:#f3c78c}
+.job strong{line-height:1.45}
+@media(max-width:680px){.controls select{flex:1;min-height:40px}.search-box input{padding:12px 0}.company{scroll-margin-top:130px}.position{width:30px;font-size:10px}.links{gap:8px}.row{min-height:49px}.list-title>span{text-align:right;max-width:54%}.company .employer{white-space:normal}}

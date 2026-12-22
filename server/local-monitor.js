@@ -1,3 +1,4 @@
+import { workdayReady } from './company-network.js';
 import { verifyBoardLead } from './career-leads.js';
 import { indiaLocation } from './india.js';
 import { identifyExtraBoard, isExtraProvider, readExtraBoard } from './extra-careers.js';
@@ -87,15 +88,18 @@ export async function checkCompanyWebsite(store, company, options = {}) {
       signal: options.signal ? AbortSignal.any([options.signal, AbortSignal.timeout(20_000)]) : AbortSignal.timeout(20_000),
     };
     let result;
-    if (company.officialPage && !company.provider) {
-      result = await inspectOfficialPage(company, discoveryOptions);
-    }
     if (!result && !company.provider && company.boardLead &&
         (!company.lastLeadAttempt || startedAt - Date.parse(company.lastLeadAttempt) >= 6 * 3600000)) {
       company.lastLeadAttempt = completed();
       const board = identifyCareerBoard(company.boardLead) || discoveryOptions.additionalBoard(company.boardLead);
       // Failed directory leads must not prevent discovery on the corporate site.
-      result = await verifyBoardLead(company, board, discoveryOptions).catch(() => null);
+      result = await verifyBoardLead(company, board, {
+        ...discoveryOptions, fetcher:options.fetcher,
+        signal:AbortSignal.any([discoveryOptions.signal, AbortSignal.timeout(8000)]),
+      }).catch(() => null);
+    }
+    if (!result && company.officialPage && !company.provider) {
+      result = await inspectOfficialPage(company, discoveryOptions);
     }
     result ||= await discoverOfficialSource(company.name, company, discoveryOptions);
     if (options.signal?.aborted) return { cancelled: true };
@@ -156,7 +160,7 @@ export function startHourlyMonitor(store, options = {}) {
   // A slow paginated board or a queue behind one host's rate limit must
   // leave slots for unrelated hosts. The HTTP reader also paces each host.
   const providerLimits = new Map([
-    ['smartrecruiters', 2], ['workday', 3], ['structured', 4],
+    ['smartrecruiters', 2], ['workday', 1], ['structured', 4],
     ['lever', 7], ['greenhouse', 5], ['ashby', 5],
   ]);
   const providerCounts = new Map();
@@ -203,7 +207,8 @@ export function startHourlyMonitor(store, options = {}) {
         continue;
       }
       const provider = c.provider || 'structured';
-      if (feed && (providerCounts.get(provider) || 0) >= (providerLimits.get(provider) || 3)) {
+      if (feed && ((provider === 'workday' && !workdayReady(now)) ||
+          (providerCounts.get(provider) || 0) >= (providerLimits.get(provider) || 3))) {
         i++;
         continue;
       }

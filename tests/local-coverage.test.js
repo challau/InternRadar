@@ -309,3 +309,17 @@ test('a verified alternative website persists and page-only records stay separat
   const saved = await createLocalStore(config);
   assert.equal(saved.getCompanyRecord(c.id).website, 'https://example.io/');
 });
+
+test('India directory includes every employer and reports partial checks separately', async t => {
+  const { store } = await fixture(t, true);
+  const [one, two] = store.companies;
+  store.reconcileCompanyJobs(one.id, [], new Date().toISOString(), {complete:false});
+  store.reconcileCompanyJobs(two.id, []);
+  const {checks} = store.getStatus();
+  assert.equal(checks.successfulLastHour, 2);
+  assert.equal(checks.partialLastHour, 1);
+  const directory = store.queryCompanies({filter:'india', limit:'all'}).items;
+  assert.equal(directory.length, 12473);
+  assert.ok(directory.every(c=>c.monitoringEnabled && c.nextCheckAt));
+  assert.equal(store.queryCompanies({filter:'with_openings'}).total, 0);
+});
